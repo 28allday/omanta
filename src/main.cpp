@@ -30,6 +30,8 @@
 #include <chrono>
 #include <cstdio>
 
+#include <gio/gio.h>
+
 namespace {
 
 constexpr const char *kServiceName = "org.omarchy.omanta";
@@ -52,6 +54,15 @@ QString toLocation(const QString &argument)
     return {};
 }
 
+bool isPortalRun(int argc, char *argv[])
+{
+    for (int i = 1; i < argc; ++i) {
+        if (qstrcmp(argv[i], "--portal") == 0)
+            return true;
+    }
+    return false;
+}
+
 // The file chooser is started by D-Bus whenever an app asks for a dialog,
 // which can be while the session is still coming up or already going down:
 // no compositor socket yet, or one that has just gone (the other portal
@@ -61,10 +72,7 @@ QString toLocation(const QString &argument)
 // Qt to try. A platform that needs no display (offscreen) is never refused.
 bool portalHasNoDisplay(int argc, char *argv[])
 {
-    bool portal = false;
-    for (int i = 1; i < argc; ++i)
-        portal = portal || qstrcmp(argv[i], "--portal") == 0;
-    if (!portal)
+    if (!isPortalRun(argc, argv))
         return false;
 
     const QString platform = qEnvironmentVariable("QT_QPA_PLATFORM");
@@ -98,12 +106,47 @@ bool forwardToRunningInstance(const QStringList &paths, bool newWindow, const QS
     return true;
 }
 
+// xdg-desktop-portal starts every backend it is configured with while it is
+// itself starting, and waits for each one's bus name before it takes its own
+// or answers anything. A Qt platform theme that reads the desktop's settings
+// through the portal with a blocking call (Omarchy's does) asks exactly that
+// process, from inside QGuiApplication's constructor, before our name can be
+// registered: each waits for the other until D-Bus gives up 25 s later, and
+// the desktop's start waits with them. Nobody can be asking for a dialog
+// while the portal has no name, so such a start is only ever that probe.
+// GIO asks, not QtDBus: this runs before there is an application object.
+bool portalFrontendIsStarting(int argc, char *argv[])
+{
+    if (!isPortalRun(argc, argv))
+        return false;
+
+    GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+    if (!bus)
+        return false;
+    GVariant *reply = g_dbus_connection_call_sync(
+        bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+        "NameHasOwner", g_variant_new("(s)", "org.freedesktop.portal.Desktop"),
+        G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 2000, nullptr, nullptr);
+    g_object_unref(bus);
+    if (!reply)
+        return false;
+    gboolean owned = TRUE;
+    g_variant_get(reply, "(b)", &owned);
+    g_variant_unref(reply);
+    return !owned;
+}
+
 // `omanta --portal`: the file chooser backend, started by D-Bus when an app
 // asks xdg-desktop-portal for an Open or Save dialog. Its own process, not a
 // mode of the browser instance: a picker must come up whether or not a
 // browser window is open, a crash in it must not take the user's windows
 // down, and it gets its own app id so the compositor can float it.
-int runPortal(QGuiApplication &app)
+//
+// `plainStart`: this process answers the portal's start-up probe and runs
+// without the desktop's Qt theme (see main). It leaves as soon as the portal
+// is up, or after any dialog it was asked for in that moment, so the next
+// one gets a picker with the desktop's fonts and icons.
+int runPortal(QGuiApplication &app, bool plainStart)
 {
     app.setDesktopFileName(QStringLiteral("omanta-picker"));
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
@@ -147,13 +190,25 @@ int runPortal(QGuiApplication &app)
     linger.setSingleShot(true);
     linger.setInterval(qEnvironmentVariableIsSet("OMANTA_PORTAL_LINGER_MS")
                            ? std::chrono::milliseconds(qEnvironmentVariableIntValue("OMANTA_PORTAL_LINGER_MS"))
-                           : std::chrono::milliseconds(5min));
+                           : plainStart ? std::chrono::milliseconds(10s)
+                                        : std::chrono::milliseconds(5min));
     QObject::connect(&linger, &QTimer::timeout, &app, [&portal] {
         if (portal.pendingCount() == 0)
             QGuiApplication::quit();
     });
     QObject::connect(&portal, &FileChooserPortal::idle, &linger, qOverload<>(&QTimer::start));
     linger.start();
+
+    // The probe is answered once the portal has its name; ten seconds is
+    // only for a portal that never gets that far.
+    QDBusServiceWatcher frontend(QStringLiteral("org.freedesktop.portal.Desktop"), session,
+                                 QDBusServiceWatcher::WatchForRegistration);
+    if (plainStart && !qEnvironmentVariableIsSet("OMANTA_PORTAL_LINGER_MS")) {
+        QObject::connect(&frontend, &QDBusServiceWatcher::serviceRegistered, &linger, [&linger] {
+            linger.setInterval(1s);
+            linger.start();
+        });
+    }
 
     // Picker windows close themselves; the last one closing must not end the
     // process while it lingers for the next request.
@@ -175,12 +230,20 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    // Started by a portal that is not up yet: come up without anything that
+    // would call back into it. Qt's own theme asks the portal without waiting.
+    const bool plainPortalStart = portalFrontendIsStarting(argc, argv);
+    if (plainPortalStart) {
+        qputenv("QT_QPA_PLATFORMTHEME", "generic");
+        qputenv("QT_NO_XDG_DESKTOP_PORTAL", "1");
+    }
+
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("omanta"));
     app.setApplicationDisplayName(QStringLiteral("Files"));
     app.setOrganizationDomain(QStringLiteral("omarchy.org"));
     app.setDesktopFileName(QStringLiteral("omanta"));
-    app.setApplicationVersion(QStringLiteral("0.1.34"));
+    app.setApplicationVersion(QStringLiteral("0.1.35"));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Browse files."));
@@ -210,7 +273,7 @@ int main(int argc, char *argv[])
     parser.process(app);
 
     if (parser.isSet(portalOption))
-        return runPortal(app);
+        return runPortal(app, plainPortalStart);
 
     QStringList paths;
     for (const QString &argument : parser.positionalArguments()) {
