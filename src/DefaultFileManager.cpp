@@ -50,7 +50,7 @@ void DefaultFileManager::refresh()
 
 void DefaultFileManager::setDefault(bool omanta)
 {
-    run({ omanta ? QStringLiteral("omanta") : QStringLiteral("nautilus") });
+    run({ omanta ? QStringLiteral("omanta") : QStringLiteral("stock") });
     refresh();
 }
 

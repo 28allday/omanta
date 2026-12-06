@@ -3,6 +3,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -25,6 +26,11 @@ private Q_SLOTS:
     void leavesOtherDesktopsAlone();
     void switchesTheDefaultBothWays();
     void activationFallsBackWhenOmantaIsGone();
+    void activationFallsBackToFolio();
+    void switchesBackToFolio();
+    void prefersFolioToNautilus();
+    void skipsAHiddenFolio();
+    void archivesGoBackToNautilusOnlyIfItOpensThem();
     void unavailableWithoutTheScript();
     void switchesTheFileChooserBothWays();
     void keepsAPortalsConfOfYourOwn();
@@ -46,6 +52,49 @@ private:
     QString stubDir() const { return m_home->filePath("bin it's"); }
     QString stubLog() const { return m_home->filePath("stub.log"); }
     QByteArray runActivation(const QByteArray &activation) const;
+    void write(const QString &path, const QByteArray &bytes) const
+    {
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(bytes);
+    }
+    QString mimeappsFile() const { return m_home->filePath("config/mimeapps.list"); }
+    QString entryFile(const char *id) const
+    {
+        return m_home->filePath(QStringLiteral("data/applications/") + QLatin1String(id));
+    }
+    // Omarchy 4.6 and later: Folio, which opens folders only, pinned for them.
+    void installFolio(bool pin) const
+    {
+        write(entryFile("folio.desktop"),
+              "[Desktop Entry]\nType=Application\nName=Files\nExec=/bin/sh %U\n"
+              "MimeType=inode/directory;\n");
+        if (pin)
+            write(mimeappsFile(), "[Default Applications]\ninode/directory=folio.desktop\n");
+    }
+    // A system data dir apart from the personal one, holding the stock file
+    // manager's FileManager1 activation file.
+    void installSystemService(const QByteArray &exec) const
+    {
+        write(m_home->filePath("system/dbus-1/services/org.freedesktop.FileManager1.service"),
+              "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=" + exec + "\n");
+        qputenv("XDG_DATA_DIRS", (m_home->filePath("data") + QLatin1Char(':')
+                                  + m_home->filePath("system")).toUtf8());
+    }
+    void switchOnAndBack()
+    {
+        DefaultFileManager manager;
+        QVERIFY(settle(manager));
+        manager.setDefault(true);
+        QVERIFY(settle(manager));
+        QVERIFY2(manager.isDefault(), qPrintable(manager.lastError()));
+        QVERIFY(readAll(mimeappsFile()).contains("application/zip=omanta.desktop"));
+        manager.setDefault(false);
+        QVERIFY(settle(manager));
+        QVERIFY2(!manager.isDefault(), qPrintable(manager.lastError()));
+        QVERIFY(manager.lastError().isEmpty());
+    }
 
     std::unique_ptr<QTemporaryDir> m_home;
 };
@@ -101,7 +150,7 @@ void TestSwitcher::init()
     // fallback, the bus reload, the portal restart nor the compositor reload
     // can reach the desktop running the tests.
     QVERIFY(QDir().mkpath(stubDir()));
-    for (const char *name : { "omanta", "nautilus", "busctl", "systemctl", "hyprctl" }) {
+    for (const char *name : { "omanta", "nautilus", "folio", "busctl", "systemctl", "hyprctl" }) {
         QFile stub(stubDir() + QLatin1Char('/') + QLatin1String(name));
         QVERIFY(stub.open(QIODevice::WriteOnly));
         stub.write("#!/bin/sh\necho \"" + QByteArray(name) + " $*\" >> \"$STUB_LOG\"\n");
@@ -245,7 +294,7 @@ void TestSwitcher::switchesTheDefaultBothWays()
     QVERIFY(!manager.isDefault());
     QVERIFY(bindings.open(QIODevice::ReadOnly));
     QCOMPARE(bindings.readAll(), original); // restored byte for byte
-    QVERIFY(!QFile::exists(serviceFile())); // Nautilus's own .service applies again
+    QVERIFY(!QFile::exists(serviceFile())); // the stock .service applies again
     QVERIFY(status.count() >= 2);
     QVERIFY(manager.lastError().isEmpty());
 }
@@ -270,7 +319,7 @@ QByteArray TestSwitcher::runActivation(const QByteArray &activation) const
 }
 
 // Uninstalled without switching back: the activation file must not keep
-// shadowing Nautilus with a binary that is gone.
+// shadowing the stock file manager with a binary that is gone.
 void TestSwitcher::activationFallsBackWhenOmantaIsGone()
 {
     DefaultFileManager manager;
@@ -283,11 +332,93 @@ void TestSwitcher::activationFallsBackWhenOmantaIsGone()
     const QByteArray activation = service.readAll();
     service.close();
 
+    // The system's own activation file, which ours shadowed, names the
+    // command to hand this request to.
+    installSystemService("/usr/bin/env nautilus --gapplication-service");
     QVERIFY(QFile::remove(stubDir() + QLatin1String("/omanta")));
     const QByteArray ran = runActivation(activation);
     QVERIFY(!QFile::exists(serviceFile()));
     QVERIFY2(ran.contains("busctl --user call org.freedesktop.DBus"), ran.constData());
     QVERIFY2(ran.endsWith("nautilus --gapplication-service\n"), ran.constData());
+}
+
+// Omarchy 4.6 and later (issue #48): Nautilus is gone, so the fallback runs
+// whatever the system's FileManager1 file names, Folio's here.
+void TestSwitcher::activationFallsBackToFolio()
+{
+    QFile::remove(entryFile("org.gnome.Nautilus.desktop"));
+    QVERIFY(QFile::remove(stubDir() + QLatin1String("/nautilus")));
+    installFolio(true);
+    DefaultFileManager manager;
+    QVERIFY(settle(manager));
+    manager.setDefault(true);
+    QVERIFY(settle(manager));
+    QVERIFY2(manager.isDefault(), qPrintable(manager.lastError()));
+    const QByteArray activation = readAll(serviceFile());
+
+    installSystemService("/usr/bin/env folio --file-manager-service");
+    QVERIFY(QFile::remove(stubDir() + QLatin1String("/omanta")));
+    const QByteArray ran = runActivation(activation);
+    QVERIFY(!QFile::exists(serviceFile()));
+    QVERIFY2(ran.endsWith("folio --file-manager-service\n"), ran.constData());
+    QVERIFY2(!ran.contains("nautilus"), ran.constData());
+}
+
+// Omarchy 4.6 and later (issue #48): switching back gives folders to Folio,
+// and takes omanta's lines off the archive types, which Folio does not
+// open, instead of naming a file manager that is not installed. A line of
+// the person's own is left alone.
+void TestSwitcher::switchesBackToFolio()
+{
+    QFile::remove(entryFile("org.gnome.Nautilus.desktop"));
+    installFolio(false);
+    write(mimeappsFile(), "[Default Applications]\ninode/directory=folio.desktop\n"
+                          "text/plain=mine.desktop\n");
+    switchOnAndBack();
+    const QByteArray list = readAll(mimeappsFile());
+    QVERIFY2(list.contains("inode/directory=folio.desktop\n"), list.constData());
+    QVERIFY2(!list.contains("omanta.desktop"), list.constData());
+    QVERIFY2(!list.contains("Nautilus"), list.constData());
+    QVERIFY2(!list.contains("application/zip="), list.constData());
+    QVERIFY2(list.contains("text/plain=mine.desktop\n"), list.constData());
+}
+
+// Both installed, as on an install that kept Nautilus for an extension:
+// Folio, Omarchy's file manager now, is the one switched back to.
+void TestSwitcher::prefersFolioToNautilus()
+{
+    installFolio(false);
+    switchOnAndBack();
+    const QByteArray list = readAll(mimeappsFile());
+    QVERIFY2(list.contains("inode/directory=folio.desktop\n"), list.constData());
+    QVERIFY2(!list.contains("omanta.desktop"), list.constData());
+}
+
+// A Folio entry hidden by one of the same name (Hidden=true) does not
+// count: Nautilus, still installed, gets folders back.
+void TestSwitcher::skipsAHiddenFolio()
+{
+    write(entryFile("folio.desktop"),
+          "[Desktop Entry]\nType=Application\nName=Files\nExec=/bin/sh %U\n"
+          "MimeType=inode/directory;\nHidden=true\n");
+    switchOnAndBack();
+    const QByteArray list = readAll(mimeappsFile());
+    QVERIFY2(list.contains("inode/directory=org.gnome.Nautilus.desktop\n"), list.constData());
+    QVERIFY2(!list.contains("folio"), list.constData());
+}
+
+// Before 4.6, Nautilus opens archives too: each type it declares goes back
+// to it, as before; one it does not declare loses omanta's line.
+void TestSwitcher::archivesGoBackToNautilusOnlyIfItOpensThem()
+{
+    write(entryFile("org.gnome.Nautilus.desktop"),
+          "[Desktop Entry]\nType=Application\nName=Files\nExec=/bin/sh\n"
+          "MimeType=inode/directory;application/zip;\n");
+    switchOnAndBack();
+    const QByteArray list = readAll(mimeappsFile());
+    QVERIFY2(list.contains("inode/directory=org.gnome.Nautilus.desktop\n"), list.constData());
+    QVERIFY2(list.contains("application/zip=org.gnome.Nautilus.desktop\n"), list.constData());
+    QVERIFY2(!list.contains("omanta.desktop"), list.constData());
 }
 
 void TestSwitcher::unavailableWithoutTheScript()

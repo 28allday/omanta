@@ -86,8 +86,8 @@ Grab the package from the [latest release](https://github.com/28allday/omanta/re
 and install it:
 
 ```bash
-curl -LO https://github.com/28allday/omanta/releases/download/v0.1.33/omanta-0.1.33-1-x86_64.pkg.tar.zst
-sudo pacman -U omanta-0.1.33-1-x86_64.pkg.tar.zst
+curl -LO https://github.com/28allday/omanta/releases/download/v0.1.34/omanta-0.1.34-1-x86_64.pkg.tar.zst
+sudo pacman -U omanta-0.1.34-1-x86_64.pkg.tar.zst
 ```
 
 (The package is unsigned, so pacman won't install it straight from a URL —
@@ -106,8 +106,9 @@ prebuilt package yet, so build it this way. The code has nothing
 architecture-specific, and `makepkg` needs only `base-devel` plus the
 build tools it installs for you.
 
-Installing changes none of your defaults — Nautilus (or whatever you use)
-remains the file manager until you switch.
+Installing changes none of your defaults — Omarchy's own file manager (Folio
+from Omarchy 4.6, Nautilus before), or whatever you use, remains the file
+manager until you switch.
 
 ## Switching
 
@@ -124,27 +125,33 @@ From a terminal:
 
 ```bash
 omanta-switch omanta     # make omanta the default
-omanta-switch nautilus   # back to stock
+omanta-switch stock      # back to Omarchy's own file manager
 omanta-switch toggle     # flip
 omanta-switch status     # what's active right now
 ```
 
+`omanta-switch nautilus`, the older name for `stock`, still works.
 `omanta-switch install-menu` and `omanta-switch remove-menu` add and remove
 the Toggle-menu row. The row appears or disappears straight away, with no
 shell restart.
 
-Switching makes omanta (or Nautilus) the default everywhere at once:
+Switching makes omanta (or Omarchy's own file manager) the default
+everywhere at once:
 `SUPER+SHIFT+F`, folders opened from other apps, and double-clicked
 archives. It works by flipping the xdg-mime defaults and writing a
 managed, clearly-marked block to `~/.config/hypr/bindings.lua` —
 Omarchy's own files are never modified, no logout needed, and switching
-back restores your configuration byte-for-byte. It also drops a user-level
+back restores your bindings byte-for-byte. Switching back gives folders to
+Omarchy's file manager again: Folio from Omarchy 4.6, Nautilus before
+(if both are installed, Folio). Archives go back to Nautilus, which opens
+them; Folio doesn't, so with Folio omanta's archive defaults are simply
+removed and your system's own apply again. It also drops a user-level
 D-Bus `.service` file for `org.freedesktop.FileManager1`, so "show in
 folder" from a browser starts omanta (with `--service`, no extra window)
-instead of activating Nautilus when neither is running. One note:
-whichever file manager has windows open keeps that name until its last
-window closes, so close the other one's windows after switching; omanta
-takes the name over on its own once Nautilus exits.
+instead of activating the stock file manager when neither is running. One
+note: whichever file manager has windows open keeps that name until its
+last window closes, so close the other one's windows after switching;
+omanta takes the name over on its own once the other one exits.
 
 ## The file chooser
 
@@ -184,14 +191,14 @@ last dialog, then exits). `omanta-switch omanta` adds
 as a copy of the system one if you have none — restarts
 `xdg-desktop-portal` so it takes effect, and adds a Hyprland rule that
 floats the picker window, fully opaque so the app behind it never shows
-through. `omanta-switch nautilus` removes the line (or the whole file, if
+through. `omanta-switch stock` removes the line (or the whole file, if
 omanta created it). `omanta-switch status` shows which file chooser is
 active.
 
 ## Uninstall
 
 ```bash
-omanta-switch nautilus && omanta-switch remove-menu   # stock default, no menu row
+omanta-switch stock && omanta-switch remove-menu   # stock default, no menu row
 sudo pacman -R omanta
 ```
 

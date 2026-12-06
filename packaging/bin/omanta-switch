@@ -1,20 +1,24 @@
 #!/bin/bash
 
-# omarchy:summary=Switch the default file manager between omanta and Nautilus
+# omarchy:summary=Switch the default file manager between omanta and the stock one
 #
 # Flips every per-user integration point that decides "which file manager":
 #
 #   - xdg-mime defaults: inode/directory plus every archive type omanta's
-#     .desktop declares (the same set Nautilus registers)
+#     .desktop declares (the same set Nautilus registers). Switching back
+#     hands each type to the stock file manager when it opens that type
+#     (Folio on Omarchy 4.6 and later, which opens folders only; Nautilus
+#     before, which also opens archives) and otherwise drops omanta's line,
+#     so the system default applies again.
 #   - the SUPER+SHIFT+F / SUPER+ALT+SHIFT+F bindings, via a managed block
 #     in ~/.config/hypr/bindings.lua (hl.unbind + o.bind, the documented
 #     override pattern — Omarchy's own files are never touched)
 #
 #   - D-Bus activation of org.freedesktop.FileManager1: a user-level
-#     .service file in ~/.local/share/dbus-1/services shadows the one
-#     Nautilus ships in /usr/share, so "show in folder" from a browser
-#     starts omanta when no file manager is running. Switching back
-#     removes it and the Nautilus one applies again.
+#     .service file in ~/.local/share/dbus-1/services shadows the one the
+#     stock file manager ships in /usr/share, so "show in folder" from a
+#     browser starts omanta when no file manager is running. Switching back
+#     removes it and the stock one applies again.
 #
 #   - the file chooser other apps show for Open and Save: xdg-desktop-portal
 #     asks the backend named for org.freedesktop.impl.portal.FileChooser in
@@ -27,8 +31,8 @@
 #     installs it; a user-local dev install cannot).
 #
 # While a file manager is running, org.freedesktop.FileManager1 belongs
-# to whichever one claimed it first; omanta declines it when Nautilus
-# owns it and takes it over once Nautilus exits. Switching therefore
+# to whichever one claimed it first; omanta declines it when another file
+# manager owns it and takes it over once that one exits. Switching therefore
 # also means closing the other file manager's windows — the script says
 # so rather than killing anything.
 #
@@ -36,19 +40,24 @@
 # (SUPER+CTRL+O) via ~/.config/omarchy/extensions/omarchy-menu.jsonc;
 # the shell watches that file, so the row appears without a restart.
 #
-# Everything is reversible: `omanta-switch nautilus` plus `remove-menu`
-# restores the stock Omarchy state exactly.
+# Everything is reversible: `omanta-switch stock` plus `remove-menu`
+# restores the stock Omarchy state. `nautilus` is the older name for
+# `stock` and still works.
 
 set -euo pipefail
 
 OMANTA_DESKTOP="omanta.desktop"
-NAUTILUS_DESKTOP="org.gnome.Nautilus.desktop"
+# The stock file manager, most recent first: Folio replaced Nautilus in
+# Omarchy 4.6.
+STOCK_DESKTOPS=("folio.desktop" "org.gnome.Nautilus.desktop")
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 BINDINGS_FILE="$CONFIG_HOME/hypr/bindings.lua"
 DBUS_SERVICE_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/org.freedesktop.FileManager1.service"
 MENU_FILE="$CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 PORTAL_FILE="${OMANTA_PORTAL_FILE:-/usr/share/xdg-desktop-portal/portals/omanta.portal}"
 PORTAL_LINE="org.freedesktop.impl.portal.FileChooser=omanta"
+# These two lines are found again by their exact text in files written by
+# earlier versions, so they keep the old `nautilus` wording.
 PORTAL_MARK="# omanta-switch: omanta's file chooser; \`omanta-switch nautilus\` removes this"
 PORTAL_CREATED="# Written by omanta-switch; \`omanta-switch nautilus\` removes it."
 BLOCK_BEGIN="-- >>> omanta-switch managed block, do not edit by hand"
@@ -58,12 +67,47 @@ MENU_END="// <<< omanta-switch managed block"
 
 die() { echo "omanta-switch: $*" >&2; exit 1; }
 
-find_desktop_file() {
+# The first desktop file of that name in the XDG applications directories,
+# the one that applies; nothing when there is none.
+desktop_path() {
     local dir IFS=:
     for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
-        [ -f "$dir/applications/$OMANTA_DESKTOP" ] && { echo "$dir/applications/$OMANTA_DESKTOP"; return; }
+        [ -f "$dir/applications/$1" ] && { echo "$dir/applications/$1"; return 0; }
     done
-    die "$OMANTA_DESKTOP not found in any XDG applications directory — is omanta installed?"
+    return 1
+}
+
+find_desktop_file() {
+    desktop_path "$OMANTA_DESKTOP" ||
+        die "$OMANTA_DESKTOP not found in any XDG applications directory — is omanta installed?"
+}
+
+# The stock file manager's desktop file name, or nothing if none is
+# installed. One hidden by a file of the same name in ~/.local/share does
+# not count.
+stock_desktop() {
+    local id path
+    for id in "${STOCK_DESKTOPS[@]}"; do
+        path="$(desktop_path "$id")" || continue
+        grep -qxi 'Hidden=true' "$path" && continue
+        echo "$id"
+        return 0
+    done
+    return 1
+}
+
+# A name for messages. Both call themselves "Files", so go by the id.
+stock_label() {
+    case "$1" in
+        folio.desktop) echo "Folio" ;;
+        org.gnome.Nautilus.desktop) echo "Nautilus" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# Whether that desktop file declares the MIME type.
+declares_type() {
+    sed -n 's/^MimeType=//p' "$(desktop_path "$1")" | tr ';' '\n' | grep -qxF -- "$2"
 }
 
 mimetypes() {
@@ -79,6 +123,49 @@ apply_defaults() {
     while IFS= read -r type; do
         xdg-mime default "$desktop" "$type"
     done < <(mimetypes)
+}
+
+# The personal list xdg-mime writes defaults to.
+mimeapps_file() {
+    local file="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
+    [ -L "$file" ] && file="$(readlink -f "$file")"
+    echo "$file"
+}
+
+# Drop omanta's own "type=omanta.desktop" lines from [Default Applications]
+# for the given types (one per line on stdin), so whatever the system names
+# for them applies again. Lines naming anything else are left alone.
+drop_omanta_defaults() {
+    local file tmp
+    file="$(mimeapps_file)"
+    [ -f "$file" ] || return 0
+    tmp="$(mktemp)"
+    awk -v app="$OMANTA_DESKTOP" '
+        NR == FNR { if ($0 != "") drop[$0 "=" app] = 1; next }
+        /^\[/ { indefault = ($0 == "[Default Applications]") }
+        indefault && ($0 in drop) { next }
+        indefault && /;$/ && (substr($0, 1, length($0) - 1) in drop) { next }
+        { print }
+    ' - "$file" > "$tmp"
+    cat "$tmp" > "$file"
+    rm -f "$tmp"
+}
+
+# Each of omanta's types goes to the stock file manager if it opens that
+# type, and otherwise loses omanta's line.
+restore_defaults() {
+    local stock="$1" type
+    local -a unclaimed=()
+    while IFS= read -r type; do
+        if [ -n "$stock" ] && declares_type "$stock" "$type"; then
+            xdg-mime default "$stock" "$type"
+        else
+            unclaimed+=("$type")
+        fi
+    done < <(mimetypes)
+    if [ "${#unclaimed[@]}" -gt 0 ]; then
+        printf '%s\n' "${unclaimed[@]}" | drop_omanta_defaults
+    fi
 }
 
 bindings_block() {
@@ -143,14 +230,15 @@ add_dbus_service() {
     mkdir -p "$(dirname "$DBUS_SERVICE_FILE")"
     # Nothing removes this file if omanta is uninstalled without switching
     # back first, and a dangling Exec would break "show in folder" for good
-    # (it shadows the Nautilus file). So when omanta is gone the file deletes
-    # itself and hands this one request to Nautilus.
+    # (it shadows the stock file manager's file). So when omanta is gone the
+    # file deletes itself and hands this one request to the command in the
+    # system's own FileManager1 .service file (Folio's, or Nautilus's).
     # shellcheck disable=SC2094 # the path is only quoted into the text, never read
     cat > "$DBUS_SERVICE_FILE" <<EOF
-# Written by omanta-switch; \`omanta-switch nautilus\` removes it.
+# Written by omanta-switch; \`omanta-switch stock\` removes it.
 [D-BUS Service]
 Name=org.freedesktop.FileManager1
-Exec=/bin/sh -c 'if [ -x "\$0" ]; then exec "\$0" --service; fi; rm -f -- "\$1"; busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1; exec nautilus --gapplication-service' $(shell_quote "$omanta_bin") $(shell_quote "$DBUS_SERVICE_FILE")
+Exec=/bin/sh -c 'if [ -x "\$0" ]; then exec "\$0" --service; fi; rm -f -- "\$1"; busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1; IFS=:; for d in \${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do c=\$(sed -n "s/^Exec=//p" "\$d/dbus-1/services/org.freedesktop.FileManager1.service" 2>/dev/null | head -n 1); if [ -n "\$c" ]; then unset IFS; exec /bin/sh -c "\$c"; fi; done; exit 1' $(shell_quote "$omanta_bin") $(shell_quote "$DBUS_SERVICE_FILE")
 EOF
     reload_dbus
 }
@@ -294,19 +382,25 @@ switch_to_omanta() {
     reload_hyprland
     echo "Default file manager: omanta"
     [ "$picker" = 1 ] && echo "Open and Save dialogs in other apps now use omanta's file chooser."
-    echo "SUPER+SHIFT+F now launches omanta. Close any open Nautilus windows"
-    echo "so omanta can take over \"show in folder\" (org.freedesktop.FileManager1)."
+    echo "SUPER+SHIFT+F now launches omanta. Close any other file manager's"
+    echo "windows so omanta can take over \"show in folder\" (org.freedesktop.FileManager1)."
 }
 
-switch_to_nautilus() {
-    apply_defaults "$NAUTILUS_DESKTOP"
+switch_to_stock() {
+    local stock=""
+    stock="$(stock_desktop)" || true
+    restore_defaults "$stock"
     remove_bindings_block
     remove_dbus_service
     remove_portal_config
     restart_portal
     reload_hyprland
-    echo "Default file manager: Nautilus (stock Omarchy state restored)"
-    echo "Close any open omanta windows so Nautilus can claim"
+    if [ -n "$stock" ]; then
+        echo "Default file manager: $(stock_label "$stock"), the stock one"
+    else
+        echo "Default file manager: the system default (no Folio or Nautilus installed)"
+    fi
+    echo "Close any open omanta windows so the stock file manager can claim"
     echo "org.freedesktop.FileManager1 on its next start."
 }
 
@@ -317,7 +411,7 @@ status() {
     if [ -f "$BINDINGS_FILE" ] && grep -qF -- "$BLOCK_BEGIN" "$BINDINGS_FILE"; then
         echo "SUPER+SHIFT+F binding   : omanta (managed override present)"
     else
-        echo "SUPER+SHIFT+F binding   : stock (Nautilus)"
+        echo "SUPER+SHIFT+F binding   : stock"
     fi
     if [ -f "$MENU_FILE" ] && grep -qF -- "$MENU_BEGIN" "$MENU_FILE"; then
         echo "Toggle-menu entry       : installed"
@@ -327,7 +421,7 @@ status() {
     if [ -f "$DBUS_SERVICE_FILE" ]; then
         echo "FileManager1 activation : omanta (user .service file)"
     else
-        echo "FileManager1 activation : stock (Nautilus)"
+        echo "FileManager1 activation : stock"
     fi
     local conf
     conf="$(portal_conf)"
@@ -349,10 +443,10 @@ status() {
 
 case "${1-status}" in
     omanta)       switch_to_omanta ;;
-    nautilus)     switch_to_nautilus ;;
+    stock|nautilus) switch_to_stock ;;
     toggle)
         if [ "$(current_default)" = "$OMANTA_DESKTOP" ]; then
-            switch_to_nautilus
+            switch_to_stock
         else
             switch_to_omanta
         fi
@@ -361,7 +455,7 @@ case "${1-status}" in
     install-menu) add_menu_block; echo "Toggle-menu entry installed (SUPER+CTRL+O → Toggle)" ;;
     remove-menu)  remove_menu_block; echo "Toggle-menu entry removed" ;;
     *)
-        echo "usage: omanta-switch [omanta|nautilus|toggle|status|install-menu|remove-menu]" >&2
+        echo "usage: omanta-switch [omanta|stock|toggle|status|install-menu|remove-menu]" >&2
         exit 2
         ;;
 esac
