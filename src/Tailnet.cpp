@@ -170,6 +170,19 @@ QString TailnetWatcher::machineName(const QString &location) const
     return {};
 }
 
+bool TailnetWatcher::isMachineTop(const QString &location) const
+{
+    const QString host = sftpHost(location);
+    const QString path = QUrl(location).path();
+    if (host.isEmpty() || !(path.isEmpty() || path == QLatin1String("/")))
+        return false;
+    for (const Tailnet::Machine &machine : m_machines) {
+        if (machine.host == host)
+            return true;
+    }
+    return false;
+}
+
 QString TailnetWatcher::loginAddress(const QString &location, const QString &user) const
 {
     if (machineName(location).isEmpty())

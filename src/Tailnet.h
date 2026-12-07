@@ -65,6 +65,11 @@ public:
     // location is not a tailnet machine or the name cannot be one.
     QString loginAddress(const QString &location, const QString &user) const;
 
+    // True for the top of a tailnet machine, under any login name: the
+    // address a click on the machine opens, which is better answered with
+    // the login's home folder than with the machine's root.
+    bool isMachineTop(const QString &location) const;
+
     // The machine an SFTP address reaches, lower-cased; empty for any other
     // kind of address.
     static QString sftpHost(const QString &uri);

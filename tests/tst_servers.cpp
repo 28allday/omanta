@@ -188,6 +188,13 @@ void TestServers::modelListsTailnetMachines()
     QVERIFY(model.tailnetMachineName(QStringLiteral("smb://studio.demo.ts.net/")).isEmpty());
     QVERIFY(model.tailnetMachineName(QStringLiteral("sftp://elsewhere.example/")).isEmpty());
 
+    // The top of a listed machine, under any login name, and only the top.
+    QVERIFY(model.isTailnetMachineTop(QStringLiteral("sftp://studio.demo.ts.net/")));
+    QVERIFY(model.isTailnetMachineTop(QStringLiteral("sftp://editor@Studio.demo.ts.net")));
+    QVERIFY(!model.isTailnetMachineTop(QStringLiteral("sftp://studio.demo.ts.net/srv")));
+    QVERIFY(!model.isTailnetMachineTop(QStringLiteral("smb://studio.demo.ts.net/")));
+    QVERIFY(!model.isTailnetMachineTop(QStringLiteral("sftp://elsewhere.example/")));
+
     // The login address is that machine's and nothing else's.
     QCOMPARE(model.tailnetLoginAddress(QStringLiteral("sftp://studio.demo.ts.net/"), QStringLiteral(" editor ")),
              QStringLiteral("sftp://editor@studio.demo.ts.net/"));

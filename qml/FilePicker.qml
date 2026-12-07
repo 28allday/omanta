@@ -996,11 +996,11 @@ Window {
     Mounter {
         id: pickerMounter
         onMounted: location => {
-            if (pane.path === location)
+            if (Platform.resolvePath(pane.path, "") === location)
                 pane.reload();
         }
         onMountFailed: (location, message) => {
-            if (message === "" && pane.path === location)
+            if (message === "" && Platform.resolvePath(pane.path, "") === location)
                 pane.goBack();
         }
         onPromptAborted: credentialDialog.abort()

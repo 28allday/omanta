@@ -13,6 +13,7 @@ private Q_SLOTS:
     void questionRequiresAnExplicitValidChoice();
     void cancellingAbortsTheQuestion();
     void questionsAfterDestructionAreAborted();
+    void anUnmountedPlaceIsItsOwnDefault();
 };
 
 static void ask(GMountOperation *operation)
@@ -178,6 +179,15 @@ void TestMounter::questionsAfterDestructionAreAborted()
     QCOMPARE(reply.result, G_MOUNT_OPERATION_ABORTED);
     g_signal_emit_by_name(operation, "aborted"); // guarded after window destruction
     QCOMPARE(reply.count, 1);
+}
+
+// Nothing mounted there, nothing better to offer: and no mount is tried,
+// so asking costs no network round trip.
+void TestMounter::anUnmountedPlaceIsItsOwnDefault()
+{
+    Mounter mounter;
+    QCOMPARE(mounter.defaultLocation(QStringLiteral("sftp://nobody@not-mounted.invalid/")),
+             QStringLiteral("sftp://nobody@not-mounted.invalid/"));
 }
 
 QTEST_GUILESS_MAIN(TestMounter)

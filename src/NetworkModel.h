@@ -60,6 +60,8 @@ public:
     // The same machine's address with that login name, or nothing when the
     // location is not a tailnet machine or the name cannot be one.
     Q_INVOKABLE QString tailnetLoginAddress(const QString &location, const QString &user) const;
+    // True for the top of a tailnet machine, under any login name.
+    Q_INVOKABLE bool isTailnetMachineTop(const QString &location) const;
 
 Q_SIGNALS:
     void storeChanged();

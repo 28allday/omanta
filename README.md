@@ -62,7 +62,7 @@ Omarchy theme.
 - Tailscale: the machines on your tailnet that are online are listed in the
   sidebar under Tailnet, and in Network. Click one to browse it over SFTP.
   If it wants a different user name than this machine's, omanta asks once
-  and remembers it. Right-click files and choose Send via Taildrop to send
+  and remembers it. A machine opens in your home folder there. Right-click files and choose Send via Taildrop to send
   them to another machine (run `sudo tailscale set --operator=$USER` once
   so Tailscale lets you send without sudo)
 - Compress/extract (zip, tar.xz, 7z, encrypted zip), "Extract to…"
@@ -92,8 +92,8 @@ Grab the package from the [latest release](https://github.com/28allday/omanta/re
 and install it:
 
 ```bash
-curl -LO https://github.com/28allday/omanta/releases/download/v0.1.36/omanta-0.1.36-1-x86_64.pkg.tar.zst
-sudo pacman -U omanta-0.1.36-1-x86_64.pkg.tar.zst
+curl -LO https://github.com/28allday/omanta/releases/download/v0.1.37/omanta-0.1.37-1-x86_64.pkg.tar.zst
+sudo pacman -U omanta-0.1.37-1-x86_64.pkg.tar.zst
 ```
 
 (The package is unsigned, so pacman won't install it straight from a URL —

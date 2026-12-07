@@ -138,6 +138,11 @@ QString NetworkModel::tailnetLoginAddress(const QString &location, const QString
     return TailnetWatcher::instance()->loginAddress(location, user);
 }
 
+bool NetworkModel::isTailnetMachineTop(const QString &location) const
+{
+    return TailnetWatcher::instance()->isMachineTop(location);
+}
+
 void NetworkModel::appendUnique(QList<Row> &rows, Row row) const
 {
     const QString key = uriKey(row.uri);

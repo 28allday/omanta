@@ -39,6 +39,11 @@ public:
     Q_INVOKABLE void cancelPassword();
     Q_INVOKABLE void answerQuestion(int choice);
 
+    // Where the mount holding `location` would rather be opened: a server
+    // signed in to reports the login's home folder. The location itself
+    // when it is not mounted or its mount names no such place.
+    Q_INVOKABLE QString defaultLocation(const QString &location) const;
+
     // A fresh operation wired to this Mounter's dialog signals, for callers
     // that run their own mount calls (PlacesModel). Caller owns the ref.
     GMountOperation *createOperation();

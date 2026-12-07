@@ -105,6 +105,21 @@ void Mounter::onAskQuestion(GMountOperation *operation, const char *message,
     Q_EMIT self->askQuestion(QString::fromUtf8(message ? message : ""), options);
 }
 
+QString Mounter::defaultLocation(const QString &location) const
+{
+    GFile *file = Location::make(location);
+    GMount *mount = g_file_find_enclosing_mount(file, nullptr, nullptr);
+    g_object_unref(file);
+    if (!mount)
+        return location;
+    GFile *preferred = g_mount_get_default_location(mount);
+    const QString where = Location::fromGFile(preferred);
+    g_object_unref(preferred);
+    g_object_unref(mount);
+    // Only ever a place on the same server.
+    return !where.isEmpty() && Location::sameOrigin(where, location) ? where : location;
+}
+
 void Mounter::answerQuestion(int choice)
 {
     if (!m_pending || choice < 0 || choice >= m_questionChoices)

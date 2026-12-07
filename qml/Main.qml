@@ -1105,6 +1105,13 @@ Window {
         return cells;
     }
 
+    // True when the current tab shows `location`, which the Mounter reports
+    // in its settled form. A remembered server address has no trailing
+    // slash where the settled one does, and is the same place all the same.
+    function tabIsAt(location) {
+        return currentTab !== null && Platform.resolvePath(currentTab.path, "") === location;
+    }
+
     // The address being connected to through the server bar. Only a mount
     // this window asked for lands in the known-connections store — a sidebar
     // click on an unmounted volume must not.
@@ -1339,17 +1346,25 @@ Window {
         // The tab that asked is reloaded once its filesystem is there. Only
         // the matching tab: the user may have moved on meanwhile.
         onMounted: location => {
+            // A tailnet machine opens in the login's home folder there, as
+            // its sidebar row does once connected, not at the machine's root.
+            const home = root.currentTab && root.currentTab.isTailnetMachineTop(location)
+                ? windowMounter.defaultLocation(location) : location;
             if (location === root.pendingServer) {
                 // A server-bar connect: remember the address and go there.
                 ServerStore.add(location);
                 root.pendingServer = "";
                 serverField.clear();
                 if (root.currentTab)
-                    root.currentTab.navigate(location);
+                    root.currentTab.navigate(home);
                 return;
             }
-            if (root.currentTab && root.currentTab.path === location)
-                root.currentTab.reload();
+            if (root.currentTab && root.tabIsAt(location)) {
+                if (home !== location)
+                    root.currentTab.navigate(home);
+                else
+                    root.currentTab.reload();
+            }
         }
         onMountFailed: (location, message) => {
             if (location === root.pendingServer)
@@ -1367,7 +1382,7 @@ Window {
                 tailnetLogin.ask();
             } else if (message !== "") {
                 root.flash(qsTr("Could not mount: %1").arg(message));
-            } else if (root.currentTab && root.currentTab.path === location) {
+            } else if (root.currentTab && root.tabIsAt(location)) {
                 // Cancelled from the dialog — leave the place, don't re-ask.
                 root.currentTab.goBack();
             }
