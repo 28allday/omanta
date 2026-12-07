@@ -1,0 +1,10 @@
+# Send the selection to another machine on the tailnet with Taildrop. The
+# machine is picked from the ones online, in a floating terminal that then
+# shows the transfer. Files only: Taildrop does not take folders. Hidden
+# when Tailscale is not installed.
+name = "Send via Taildrop"
+plural = "Send %n items via Taildrop"
+command = "omanta-taildrop %F"
+terminal = true
+directories = false
+requires = ["omanta-taildrop", "tailscale", "gum"]

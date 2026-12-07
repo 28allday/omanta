@@ -42,6 +42,8 @@ Dialog {
         spacing: 10
 
         Text {
+            width: parent.width
+            wrapMode: Text.Wrap
             textFormat: Text.PlainText
             text: root.prompt
             color: Colors.text

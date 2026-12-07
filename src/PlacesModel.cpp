@@ -1,12 +1,16 @@
 #include "PlacesModel.h"
 #include "Location.h"
 #include "Mounter.h"
+#include "ServerStore.h"
+#include "Tailnet.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QUrl>
 
 namespace {
@@ -52,14 +56,20 @@ PlacesModel::PlacesModel(QObject *parent)
     m_places = placesSection();
     m_places += bookmarksSection();
     m_places += devicesSection();
+    m_places += tailnetSection();
 
     // Devices: every add/remove/change on volumes, mounts or drives re-derives
     // the section. Events arrive in bursts (plugging a stick fires several);
     // settle briefly and derive once.
     m_devicesSettle.setSingleShot(true);
     m_devicesSettle.setInterval(100);
-    connect(&m_devicesSettle, &QTimer::timeout, this,
-            [this] { spliceSection(QStringLiteral("Devices"), devicesSection()); });
+    connect(&m_devicesSettle, &QTimer::timeout, this, &PlacesModel::refreshNetworkSections);
+
+    // Tailnet: the shared watcher says when a machine comes or goes. A
+    // machine's mount moves between this section and Devices with it.
+    connect(TailnetWatcher::instance(), &TailnetWatcher::changed,
+            this, &PlacesModel::refreshNetworkSections);
+    TailnetWatcher::instance()->attach();
     const char *signals_[] = { "volume-added", "volume-removed", "volume-changed",
                                "mount-added", "mount-removed", "mount-changed",
                                "drive-connected", "drive-disconnected" };
@@ -107,6 +117,7 @@ PlacesModel::PlacesModel(QObject *parent)
 
 PlacesModel::~PlacesModel()
 {
+    TailnetWatcher::instance()->detach();
     for (gulong handler : std::as_const(m_monitorHandlers))
         g_signal_handler_disconnect(m_monitor, handler);
     g_object_unref(m_monitor);
@@ -258,6 +269,11 @@ QList<PlacesModel::Place> PlacesModel::devicesSection() const
     const QString section = QStringLiteral("Devices");
     QList<Place> places;
 
+    QSet<QString> tailnetHosts;
+    const QList<Tailnet::Machine> machines = TailnetWatcher::instance()->machines();
+    for (const Tailnet::Machine &machine : machines)
+        tailnetHosts.insert(machine.host);
+
     // Volumes first: they cover both mounted and not-yet-mounted devices, and
     // carry the user-facing name ("32 GB Volume") either way.
     GList *volumes = g_volume_monitor_get_volumes(m_monitor);
@@ -297,6 +313,16 @@ QList<PlacesModel::Place> PlacesModel::devicesSection() const
             g_object_unref(owner); // already listed through its volume
             continue;
         }
+        {
+            // A connected tailnet machine is its row in the Tailnet section.
+            GFile *mountRoot = g_mount_get_root(mount);
+            char *rootUri = g_file_get_uri(mountRoot);
+            const QString host = TailnetWatcher::sftpHost(QString::fromUtf8(rootUri));
+            g_free(rootUri);
+            g_object_unref(mountRoot);
+            if (!host.isEmpty() && tailnetHosts.contains(host))
+                continue;
+        }
 
         Place place;
         char *name = g_mount_get_name(mount);
@@ -316,6 +342,82 @@ QList<PlacesModel::Place> PlacesModel::devicesSection() const
     g_list_free_full(mounts, g_object_unref);
 
     return places;
+}
+
+QList<PlacesModel::Place> PlacesModel::tailnetSection() const
+{
+    const QString section = QStringLiteral("Tailnet");
+    QList<Place> places;
+    const QList<Tailnet::Machine> machines = TailnetWatcher::instance()->machines();
+    if (machines.isEmpty())
+        return places;
+
+    // The address remembered for each machine, which has the login name.
+    QHash<QString, QString> remembered;
+    if (m_store) {
+        const QStringList uris = m_store->uris();
+        for (const QString &uri : uris) {
+            const QString host = TailnetWatcher::sftpHost(uri);
+            if (!host.isEmpty() && !remembered.contains(host))
+                remembered.insert(host, uri);
+        }
+    }
+
+    // The mounts that reach a machine over SFTP, by host.
+    QHash<QString, GMount *> connected;
+    GList *mounts = g_volume_monitor_get_mounts(m_monitor);
+    for (GList *l = mounts; l; l = l->next) {
+        GMount *mount = G_MOUNT(l->data);
+        GFile *root = g_mount_get_root(mount);
+        char *rootUri = g_file_get_uri(root);
+        const QString host = TailnetWatcher::sftpHost(QString::fromUtf8(rootUri));
+        g_free(rootUri);
+        g_object_unref(root);
+        if (!host.isEmpty() && !g_mount_is_shadowed(mount) && !connected.contains(host))
+            connected.insert(host, G_MOUNT(g_object_ref(mount)));
+    }
+    g_list_free_full(mounts, g_object_unref);
+
+    for (const Tailnet::Machine &machine : machines) {
+        Place place;
+        place.name = machine.name;
+        place.icon = QStringLiteral("network-server-symbolic,network-server,computer-symbolic");
+        place.section = section;
+        if (GMount *mount = connected.take(machine.host)) {
+            GFile *root = g_mount_get_default_location(mount);
+            place.location = Location::fromGFile(root);
+            g_object_unref(root);
+            place.ejectable = g_mount_can_unmount(mount) || g_mount_can_eject(mount);
+            place.mount = mount; // the ref taken above, kept for eject()
+        } else {
+            place.location = remembered.value(machine.host,
+                                              QStringLiteral("sftp://%1/").arg(machine.host));
+        }
+        places.append(place);
+    }
+    for (GMount *mount : std::as_const(connected))
+        g_object_unref(mount);
+    return places;
+}
+
+void PlacesModel::refreshNetworkSections()
+{
+    spliceSection(QStringLiteral("Devices"), devicesSection());
+    spliceSection(QStringLiteral("Tailnet"), tailnetSection());
+}
+
+void PlacesModel::setStore(ServerStore *store)
+{
+    if (m_store == store)
+        return;
+    if (m_store)
+        disconnect(m_store, nullptr, this, nullptr);
+    m_store = store;
+    if (m_store)
+        connect(m_store, &ServerStore::changed, this,
+                [this] { spliceSection(QStringLiteral("Tailnet"), tailnetSection()); });
+    Q_EMIT storeChanged();
+    spliceSection(QStringLiteral("Tailnet"), tailnetSection());
 }
 
 QList<PlacesModel::Place> PlacesModel::bookmarksSection() const
@@ -431,7 +533,7 @@ void PlacesModel::spliceSection(const QString &section, QList<Place> fresh)
     }
 
     static const QStringList order{ QStringLiteral("Places"), QStringLiteral("Bookmarks"),
-                                    QStringLiteral("Devices") };
+                                    QStringLiteral("Devices"), QStringLiteral("Tailnet") };
     if (first < 0) {
         const int rank = int(order.indexOf(section));
         first = 0;

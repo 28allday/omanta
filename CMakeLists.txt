@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(omanta VERSION 0.1.35 LANGUAGES CXX)
+project(omanta VERSION 0.1.36 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -71,6 +71,8 @@ set(OMANTA_SOURCES
     src/ServerStore.h
     src/NetworkModel.cpp
     src/NetworkModel.h
+    src/Tailnet.cpp
+    src/Tailnet.h
     src/Previewer.cpp
     src/Previewer.h
     src/SearchModel.h
@@ -163,7 +165,7 @@ install(FILES LICENSE DESTINATION share/licenses/omanta)
 install(FILES packaging/omanta.desktop DESTINATION share/applications)
 install(FILES packaging/omanta.svg DESTINATION share/icons/hicolor/scalable/apps)
 install(DIRECTORY packaging/actions/ DESTINATION share/omanta/actions FILES_MATCHING PATTERN "*.toml")
-install(PROGRAMS packaging/bin/omanta-dropbox-link DESTINATION bin)
+install(PROGRAMS packaging/bin/omanta-dropbox-link packaging/bin/omanta-taildrop DESTINATION bin)
 install(PROGRAMS packaging/bin/omanta-switch packaging/bin/omanta-launch
         packaging/bin/omanta-launch-cwd DESTINATION bin)
 

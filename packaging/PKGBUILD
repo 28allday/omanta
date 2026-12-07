@@ -11,7 +11,7 @@
 # runtime claims the name only when free, so both coexist until cutover.
 
 pkgname=omanta
-pkgver=0.1.35
+pkgver=0.1.36
 pkgrel=1
 pkgdesc="Native file manager for Omarchy (Qt Quick + GIO)"
 arch=('x86_64' 'aarch64')
@@ -25,7 +25,9 @@ optdepends=('gvfs-smb: browse smb:// shares'
             'gvfs-gphoto2: cameras'
             'ffmpegthumbnailer: video thumbnails'
             'localsearch: full-text search'
-            'sushi: Space previews')
+            'sushi: Space previews'
+            'tailscale: tailnet machines in the sidebar, Send via Taildrop'
+            'gum: pick the machine for Send via Taildrop')
 makedepends=('cmake' 'ninja' 'git')
 source=("$pkgname::git+https://github.com/28allday/omanta.git#tag=v$pkgver")
 sha256sums=('SKIP')

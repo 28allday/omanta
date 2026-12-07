@@ -307,9 +307,13 @@ add_portal_config() {
     fi
     if grep -qx '\[preferred\]' "$conf"; then
         tmp="$(mktemp)"
+        # At the END of [preferred]: a key given twice takes its last value,
+        # and Omarchy's own file there already names a file chooser.
         awk -v mark="$PORTAL_MARK" -v line="$PORTAL_LINE" '
+            inside && /^\[/ && !done { print mark; print line; done = 1 }
             { print }
-            $0 == "[preferred]" && !done { print mark; print line; done = 1 }
+            $0 == "[preferred]" && !done { inside = 1 }
+            END { if (inside && !done) { print mark; print line } }
         ' "$conf" > "$tmp"
         mv "$tmp" "$conf"
     else
@@ -425,7 +429,11 @@ status() {
     fi
     local conf
     conf="$(portal_conf)"
-    if [ -f "$conf" ] && grep -qxF -- "$PORTAL_LINE" "$conf"; then
+    # The value in force is the last one given in [preferred].
+    if [ -f "$conf" ] && [ "$(awk '
+            /^\[/ { inside = ($0 == "[preferred]") }
+            inside && /^org\.freedesktop\.impl\.portal\.FileChooser[ \t]*=/ { last = $0 }
+            END { sub(/^[^=]*=[ \t]*/, "", last); print last }' "$conf")" = "omanta" ]; then
         echo "File chooser            : omanta ($conf)"
     elif [ -f "$PORTAL_FILE" ]; then
         echo "File chooser            : stock (GTK)"

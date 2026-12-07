@@ -1354,7 +1354,18 @@ Window {
         onMountFailed: (location, message) => {
             if (location === root.pendingServer)
                 root.pendingServer = "";
-            if (message !== "") {
+            const machine = message !== "" && root.currentTab
+                ? root.currentTab.tailnetMachineName(location) : "";
+            if (machine !== "") {
+                // An online tailnet machine that refuses the mount most
+                // likely has another login name than this one's.
+                tailnetLogin.location = location;
+                tailnetLogin.title = qsTr("Sign in to %1").arg(machine);
+                tailnetLogin.prompt = qsTr("Could not open %1: %2\n\nSign in with another user name:")
+                    .arg(machine).arg(message);
+                tailnetLogin.initialText = "";
+                tailnetLogin.ask();
+            } else if (message !== "") {
                 root.flash(qsTr("Could not mount: %1").arg(message));
             } else if (root.currentTab && root.currentTab.path === location) {
                 // Cancelled from the dialog — leave the place, don't re-ask.
@@ -1374,6 +1385,27 @@ Window {
             credentialDialog.ask(message, defaultUser, defaultDomain,
                                  needsUsername, needsDomain, needsPassword, canAnonymous);
         }
+    }
+
+    // The login name for a tailnet machine that turned the first try away.
+    // The address that works is remembered like any server-bar connection,
+    // and from then on stands for the machine in the Network view.
+    PromptDialog {
+        id: tailnetLogin
+
+        property string location: ""
+
+        onAccepted_: text => {
+            const address = root.currentTab
+                ? root.currentTab.tailnetLoginAddress(location, text) : "";
+            if (address === "") {
+                root.flash(qsTr("\u201c%1\u201d is not a user name").arg(text));
+                return;
+            }
+            root.pendingServer = Platform.resolvePath(address, "");
+            windowMounter.mountLocation(address);
+        }
+        onClosed: root.returnFocusToView()
     }
 
     Dialog {

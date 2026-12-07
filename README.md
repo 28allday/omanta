@@ -59,6 +59,12 @@ Omarchy theme.
 - New Folder from the + button beside search, Ctrl+Shift+N, or right-click
 - Search: recursive filename plus full-text (via `localsearch`), date and
   type filters
+- Tailscale: the machines on your tailnet that are online are listed in the
+  sidebar under Tailnet, and in Network. Click one to browse it over SFTP.
+  If it wants a different user name than this machine's, omanta asks once
+  and remembers it. Right-click files and choose Send via Taildrop to send
+  them to another machine (run `sudo tailscale set --operator=$USER` once
+  so Tailscale lets you send without sudo)
 - Compress/extract (zip, tar.xz, 7z, encrypted zip), "Extract to…"
 - Omarchy theming end to end — follows your active theme live, not just
   light/dark
@@ -86,8 +92,8 @@ Grab the package from the [latest release](https://github.com/28allday/omanta/re
 and install it:
 
 ```bash
-curl -LO https://github.com/28allday/omanta/releases/download/v0.1.35/omanta-0.1.35-1-x86_64.pkg.tar.zst
-sudo pacman -U omanta-0.1.35-1-x86_64.pkg.tar.zst
+curl -LO https://github.com/28allday/omanta/releases/download/v0.1.36/omanta-0.1.36-1-x86_64.pkg.tar.zst
+sudo pacman -U omanta-0.1.36-1-x86_64.pkg.tar.zst
 ```
 
 (The package is unsigned, so pacman won't install it straight from a URL —
@@ -160,7 +166,9 @@ dialogs that other apps show are omanta's own. Apps ask the desktop for a
 file through `xdg-desktop-portal`; switching to omanta names omanta as the
 portal's file chooser, and switching back hands it to the GTK one again.
 If you switched to omanta before version 0.1.27, run `omanta-switch omanta`
-once more to turn the file chooser on.
+once more to turn the file chooser on. On Omarchy 4.6 do the same if you
+switched before version 0.1.36: until then Omarchy's own file chooser kept
+the dialogs.
 
 - **Open**: pick a file (or several, when the app allows it) and press
   Enter, double-click it, or use the Open button. The panel on the right
@@ -208,7 +216,8 @@ Arch with Omarchy. Dependencies (`qt6-base`, `qt6-declarative`, `glib2`,
 `gvfs`, `libarchive`, `tinysparql`) are all in Omarchy's default install or
 pulled automatically. Optional: `gvfs-smb`/`gvfs-mtp`/`gvfs-gphoto2` for
 network shares, phones and cameras, `ffmpegthumbnailer` for video
-thumbnails, `localsearch` for full-text search.
+thumbnails, `localsearch` for full-text search, `tailscale` for the Tailnet
+section and Taildrop (`gum`, part of Omarchy, lists the machines to send to).
 
 ## Hacking on it
 

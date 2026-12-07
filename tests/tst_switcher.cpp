@@ -34,6 +34,7 @@ private Q_SLOTS:
     void unavailableWithoutTheScript();
     void switchesTheFileChooserBothWays();
     void keepsAPortalsConfOfYourOwn();
+    void winsOverAFileChooserAlreadyNamed();
     void leavesTheFileChooserWithoutThePortalFile();
 
 private:
@@ -489,6 +490,45 @@ void TestSwitcher::keepsAPortalsConfOfYourOwn()
     manager.setDefault(false);
     QVERIFY(settle(manager));
     QCOMPARE(readAll(portalsConf()), original); // restored byte for byte
+}
+
+// Omarchy 4.6 ships a portals.conf that already names a file chooser. A key
+// given twice takes its last value, so omanta's line has to come after it,
+// and still inside [preferred].
+void TestSwitcher::winsOverAFileChooserAlreadyNamed()
+{
+    QVERIFY(QDir().mkpath(m_home->filePath("config/xdg-desktop-portal")));
+    const QByteArray original = "[preferred]\ndefault=hyprland;gtk\n"
+                                "org.freedesktop.impl.portal.FileChooser=folio;gtk\n"
+                                "org.freedesktop.impl.portal.Secret=gnome-keyring\n"
+                                "\n[other]\nkey=value\n";
+    // What 0.1.35 and earlier left behind: the pair right under the header,
+    // where the line below it won.
+    const QByteArray stale = "[preferred]\n"
+                             "# omanta-switch: omanta's file chooser; `omanta-switch nautilus` removes this\n"
+                             "org.freedesktop.impl.portal.FileChooser=omanta\n"
+                             + original.mid(int(qstrlen("[preferred]\n")));
+    for (const QByteArray &start : { original, stale }) {
+        {
+            QFile conf(portalsConf());
+            QVERIFY(conf.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            conf.write(start);
+        }
+        DefaultFileManager manager;
+        QVERIFY(settle(manager));
+        manager.setDefault(true);
+        QVERIFY(settle(manager));
+        const QByteArray conf = readAll(portalsConf());
+        QCOMPARE(conf.count("FileChooser=omanta"), 1);
+        const qsizetype ours = conf.indexOf("FileChooser=omanta");
+        QVERIFY2(ours > conf.indexOf("FileChooser=folio;gtk"), conf.constData());
+        QVERIFY2(ours < conf.indexOf("[other]"), conf.constData());
+
+        manager.setDefault(false);
+        QVERIFY(settle(manager));
+        QCOMPARE(readAll(portalsConf()), original); // the person's file, byte for byte
+        QVERIFY(QFile::remove(portalsConf()));
+    }
 }
 
 void TestSwitcher::leavesTheFileChooserWithoutThePortalFile()

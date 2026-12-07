@@ -78,6 +78,8 @@ target_link_libraries(tst_theme PRIVATE Qt6::DBus)
 
 omanta_test(tst_places
     ${CMAKE_SOURCE_DIR}/src/PlacesModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/ServerStore.cpp
+    ${CMAKE_SOURCE_DIR}/src/Tailnet.cpp
     ${CMAKE_SOURCE_DIR}/src/Mounter.cpp
     ${CMAKE_SOURCE_DIR}/src/Location.cpp
 )
@@ -98,6 +100,7 @@ omanta_test(tst_starred
 omanta_test(tst_servers
     ${CMAKE_SOURCE_DIR}/src/ServerStore.cpp
     ${CMAKE_SOURCE_DIR}/src/NetworkModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/Tailnet.cpp
     ${CMAKE_SOURCE_DIR}/src/FileEntry.cpp
     ${CMAKE_SOURCE_DIR}/src/Location.cpp
 )
@@ -150,6 +153,8 @@ set_tests_properties(tst_qmlviews PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 add_test(NAME tst_dropbox_helper COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tst_dropbox_helper.sh
     ${CMAKE_SOURCE_DIR}/packaging/bin/omanta-dropbox-link)
+add_test(NAME tst_taildrop_helper COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tst_taildrop_helper.sh
+    ${CMAKE_SOURCE_DIR}/packaging/bin/omanta-taildrop)
 # The example action's script; skipped (77) where ffmpeg is not installed.
 add_test(NAME example_resolve_audio COMMAND sh
     ${CMAKE_SOURCE_DIR}/examples/actions/resolve-audio/test.sh
@@ -180,3 +185,10 @@ omanta_test(tst_mounter
 omanta_test(tst_picker
     ${CMAKE_SOURCE_DIR}/src/PickerFilter.cpp
 )
+
+# No suite sees the machine's own tailnet: its machines would come and go in
+# the sidebar and the Network view under test. tst_servers and tst_places
+# point this at a stand-in themselves.
+get_property(omanta_all_tests DIRECTORY PROPERTY TESTS)
+set_property(TEST ${omanta_all_tests} APPEND PROPERTY
+    ENVIRONMENT "OMANTA_TAILSCALE=/nonexistent/tailscale")

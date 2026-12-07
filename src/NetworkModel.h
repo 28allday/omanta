@@ -11,13 +11,17 @@
 #include "ServerStore.h"
 
 // The listing behind network:/// — Nautilus parity for the Network view.
-// Three sources, merged and deduplicated by URI:
+// Four sources, merged and deduplicated by URI:
 //
 //   1. Known servers from the ServerStore (addresses connected to before).
 //      Deliberately never stat'ed: an unmounted server row must not cost a
 //      network round-trip — or trigger a mount — just by being listed.
 //   2. Currently mounted network shares from GVolumeMonitor ("connected").
-//   3. Whatever gvfs discovers under network:/// (SMB browse, DNS-SD).
+//   3. The online machines on the user's Tailscale network, each opening
+//      over SFTP at its tailnet name. Left out when a known server or a
+//      mounted share already reaches the same machine over SFTP — that row
+//      carries the login name the user chose.
+//   4. Whatever gvfs discovers under network:/// (SMB browse, DNS-SD).
 //
 // Speaks DirectoryModel's roles, so the proxy and the views cannot tell the
 // difference (the same trick StarredModel plays). The name role is the URI —
@@ -49,6 +53,14 @@ public:
     void setActive(bool active);
     int count() const { return int(m_rows.size()); }
 
+    // The name of the tailnet machine a bare SFTP address (no login name)
+    // reaches, or nothing. A machine that is online yet refuses the mount
+    // most likely wants another login name, which the window then asks for.
+    Q_INVOKABLE QString tailnetMachineName(const QString &location) const;
+    // The same machine's address with that login name, or nothing when the
+    // location is not a tailnet machine or the name cannot be one.
+    Q_INVOKABLE QString tailnetLoginAddress(const QString &location, const QString &user) const;
+
 Q_SIGNALS:
     void storeChanged();
     void activeChanged();
@@ -68,6 +80,8 @@ private:
     static void onEnumerateReady(GObject *source, GAsyncResult *res, gpointer data);
     static void onNextFiles(GObject *source, GAsyncResult *res, gpointer data);
     static void onMountsChanged(GVolumeMonitor *, GMount *, gpointer data);
+
+    static Row tailnetRow(const QString &name, const QString &host, const QString &system);
 
     void reload();
     void applyRows();

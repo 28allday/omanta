@@ -1,0 +1,42 @@
+#!/bin/sh
+# Send files to another machine on the tailnet with Taildrop. The machines
+# that are online are listed to pick from; tailscale then shows the transfer
+# and says in its own words why when it cannot send.
+#
+#   omanta-taildrop <file>...
+set -eu
+
+[ "$#" -gt 0 ] || { echo "usage: omanta-taildrop <file>..." >&2; exit 2; }
+
+# One line per machine: address, name, and a third field only when the
+# machine cannot take files now ("offline; last seen …").
+if ! targets=$(tailscale file cp --targets 2>&1); then
+    echo "Taildrop: $targets" >&2
+    exit 1
+fi
+tab=$(printf '\t')
+online=$(printf '%s\n' "$targets" | awk -F "$tab" 'NF == 2 && $2 != "" { print $2 }' | sort -f)
+if [ -z "$online" ]; then
+    echo "Taildrop: no machine on the tailnet is online to take files." >&2
+    exit 1
+fi
+
+if [ "$#" -eq 1 ]; then
+    what=$(basename -- "$1")
+else
+    what="$# files"
+fi
+
+# Esc or Ctrl-C at the list sends nothing.
+target=$(printf '%s\n' "$online" | gum choose --header "Send $what to:") || exit 130
+[ -n "$target" ] || exit 130
+
+# Only a name that was offered goes on the command line.
+printf '%s\n' "$online" | grep -qxF -- "$target" || {
+    echo "Taildrop: \"$target\" is not one of the machines." >&2
+    exit 1
+}
+
+echo "Sending $what to $target…"
+tailscale file cp -- "$@" "$target:"
+echo "Sent $what to $target."

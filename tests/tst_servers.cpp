@@ -1,5 +1,6 @@
 #include "NetworkModel.h"
 #include "ServerStore.h"
+#include "Tailnet.h"
 #include "DirectoryModel.h"
 #include "Location.h"
 
@@ -33,6 +34,11 @@ private Q_SLOTS:
     void modelListsKnownServers();
     void modelPrettyPrintsAddresses();
     void modelFollowsTheStore();
+    void tailnetKeepsOnlyMachinesThatCanBeBrowsed();
+    void tailnetIsEmptyUnlessRunning();
+    void modelListsTailnetMachines();
+    void knownServerStandsForItsTailnetMachine();
+    void modelSurvivesAFailingTailscale();
 
 private:
     QString storeFile() const
@@ -70,12 +76,176 @@ private:
         return {};
     }
 
+    // A stand-in for the tailscale program: prints `output`, exits `code`.
+    void fakeTailscale(const QByteArray &output, int code = 0)
+    {
+        const QString json = QDir(m_dir.path()).filePath(QStringLiteral("status.json"));
+        QFile data(json);
+        QVERIFY(data.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        data.write(output);
+        data.close();
+        const QString script = QDir(m_dir.path()).filePath(QStringLiteral("tailscale"));
+        QFile file(script);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write("#!/bin/sh\n[ \"$1 $2\" = \"status --json\" ] || exit 9\ncat \"$(dirname \"$0\")/status.json\"\nexit "
+                   + QByteArray::number(code) + "\n");
+        file.close();
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("OMANTA_TAILSCALE", script.toUtf8());
+    }
+    void noTailscale()
+    {
+        qputenv("OMANTA_TAILSCALE",
+                QDir(m_dir.path()).filePath(QStringLiteral("no-such-program")).toUtf8());
+    }
+    static QByteArray tailnetStatus()
+    {
+        return R"({
+          "BackendState": "Running",
+          "Self": { "Online": true, "HostName": "here", "DNSName": "here.demo.ts.net.", "OS": "linux" },
+          "Peer": {
+            "k1": { "HostName": "Studio", "DNSName": "studio.demo.ts.net.", "OS": "linux", "Online": true },
+            "k2": { "HostName": "attic", "DNSName": "Attic.demo.ts.net.", "OS": "macOS", "Online": true },
+            "k3": { "HostName": "asleep", "DNSName": "asleep.demo.ts.net.", "OS": "linux", "Online": false },
+            "k4": { "HostName": "phone", "DNSName": "phone.demo.ts.net.", "OS": "iOS", "Online": true },
+            "k5": { "HostName": "lapsed", "DNSName": "lapsed.demo.ts.net.", "OS": "windows", "Online": true, "Expired": true },
+            "k6": { "HostName": "theirs", "DNSName": "theirs.other.ts.net.", "OS": "linux", "Online": true, "ShareeNode": true },
+            "k7": { "HostName": "odd", "DNSName": "odd/../x@evil.ts.net.", "OS": "linux", "Online": true },
+            "k8": { "HostName": "nameless", "DNSName": "", "OS": "linux", "Online": true },
+            "k9": { "HostName": "desk", "DNSName": "desk.demo.ts.net.", "OS": "windows", "Online": true }
+          }
+        })";
+    }
+
     QTemporaryDir m_dir; // the store file lives here
 };
 
 void TestServers::initTestCase()
 {
     qputenv("OMANTA_SERVERS_FILE", storeFile().toUtf8());
+    // The machine's own tailnet must not reach the listings under test.
+    noTailscale();
+}
+
+void TestServers::tailnetKeepsOnlyMachinesThatCanBeBrowsed()
+{
+    const QList<Tailnet::Machine> machines = Tailnet::parseStatus(tailnetStatus());
+    QStringList seen;
+    for (const Tailnet::Machine &machine : machines)
+        seen.append(machine.name + QLatin1Char('|') + machine.host + QLatin1Char('|') + machine.system);
+    // Online Linux, macOS and Windows machines of the user's own, by name;
+    // the host is lower-cased and loses its trailing dot.
+    QCOMPARE(seen, QStringList({ QStringLiteral("attic|attic.demo.ts.net|macOS"),
+                                 QStringLiteral("desk|desk.demo.ts.net|Windows"),
+                                 QStringLiteral("Studio|studio.demo.ts.net|Linux") }));
+}
+
+void TestServers::tailnetIsEmptyUnlessRunning()
+{
+    QByteArray stopped = tailnetStatus();
+    stopped.replace("\"Running\"", "\"Stopped\"");
+    QVERIFY(Tailnet::parseStatus(stopped).isEmpty());
+
+    QByteArray offline = tailnetStatus();
+    offline.replace("\"Self\": { \"Online\": true", "\"Self\": { \"Online\": false");
+    QVERIFY(Tailnet::parseStatus(offline).isEmpty());
+
+    QVERIFY(Tailnet::parseStatus("not json at all").isEmpty());
+    QVERIFY(Tailnet::parseStatus("[1, 2, 3]").isEmpty());
+    QVERIFY(Tailnet::parseStatus({}).isEmpty());
+}
+
+void TestServers::modelListsTailnetMachines()
+{
+    resetStoreFile("smb://demo.local/media\n");
+    fakeTailscale(tailnetStatus());
+    ServerStore store;
+    NetworkModel model;
+    model.setStore(&store);
+    model.setActive(true);
+
+    QVERIFY(waitFor([&] {
+        const QStringList uris = modelUris(model);
+        return uris.contains(QStringLiteral("sftp://studio.demo.ts.net/"))
+            && uris.contains(QStringLiteral("sftp://attic.demo.ts.net/"))
+            && uris.contains(QStringLiteral("sftp://desk.demo.ts.net/"));
+    }));
+    const QStringList uris = modelUris(model);
+    QVERIFY(uris.contains(QStringLiteral("smb://demo.local/media")));
+    for (const QString &uri : uris)
+        QVERIFY2(!uri.contains(QLatin1String("asleep")) && !uri.contains(QLatin1String("phone"))
+                 && !uri.contains(QLatin1String("lapsed")) && !uri.contains(QLatin1String("theirs"))
+                 && !uri.contains(QLatin1String("evil")), qPrintable(uri));
+    // The row carries the machine's own name and opens as a place.
+    QCOMPARE(displayNameFor(model, QStringLiteral("sftp://studio.demo.ts.net/")),
+             QStringLiteral("Studio"));
+
+    // A bare address of a listed machine is known by name, with or without
+    // its slash; one that already names a login, or any other host, is not.
+    QCOMPARE(model.tailnetMachineName(QStringLiteral("sftp://studio.demo.ts.net/")), QStringLiteral("Studio"));
+    QCOMPARE(model.tailnetMachineName(QStringLiteral("sftp://Studio.demo.ts.net")), QStringLiteral("Studio"));
+    QVERIFY(model.tailnetMachineName(QStringLiteral("sftp://me@studio.demo.ts.net/")).isEmpty());
+    QVERIFY(model.tailnetMachineName(QStringLiteral("smb://studio.demo.ts.net/")).isEmpty());
+    QVERIFY(model.tailnetMachineName(QStringLiteral("sftp://elsewhere.example/")).isEmpty());
+
+    // The login address is that machine's and nothing else's.
+    QCOMPARE(model.tailnetLoginAddress(QStringLiteral("sftp://studio.demo.ts.net/"), QStringLiteral(" editor ")),
+             QStringLiteral("sftp://editor@studio.demo.ts.net/"));
+    for (const char *bad : { "", "a b", "me@evil.example", "me:pw", "a/b", "-oProxyCommand=x", "é" })
+        QVERIFY2(model.tailnetLoginAddress(QStringLiteral("sftp://studio.demo.ts.net/"),
+                                           QString::fromUtf8(bad)).isEmpty(), bad);
+    QVERIFY(model.tailnetLoginAddress(QStringLiteral("sftp://elsewhere.example/"),
+                                      QStringLiteral("editor")).isEmpty());
+    noTailscale();
+}
+
+void TestServers::knownServerStandsForItsTailnetMachine()
+{
+    // The remembered address has the login name; one row, not two.
+    resetStoreFile("sftp://editor@Studio.demo.ts.net/home/editor\n");
+    fakeTailscale(tailnetStatus());
+    ServerStore store;
+    NetworkModel model;
+    model.setStore(&store);
+    model.setActive(true);
+
+    QVERIFY(waitFor([&] {
+        return modelUris(model).contains(QStringLiteral("sftp://attic.demo.ts.net/"));
+    }));
+    const QStringList uris = modelUris(model);
+    // However the store spells the host, it is the same machine.
+    QString remembered;
+    for (const QString &uri : uris) {
+        if (uri.startsWith(QLatin1String("sftp://editor@")))
+            remembered = uri;
+    }
+    QCOMPARE(remembered.toLower(), QStringLiteral("sftp://editor@studio.demo.ts.net/home/editor"));
+    QVERIFY(!uris.contains(QStringLiteral("sftp://studio.demo.ts.net/")));
+
+    // Forgetting the address brings the machine's own row back.
+    store.remove({ remembered });
+    QVERIFY(waitFor([&] {
+        return modelUris(model).contains(QStringLiteral("sftp://studio.demo.ts.net/"));
+    }));
+    noTailscale();
+}
+
+void TestServers::modelSurvivesAFailingTailscale()
+{
+    resetStoreFile("smb://demo.local/media\n");
+    fakeTailscale(tailnetStatus(), 1);
+    ServerStore store;
+    NetworkModel model;
+    model.setStore(&store);
+    model.setActive(true);
+
+    QVERIFY(waitFor([&] {
+        return modelUris(model).contains(QStringLiteral("smb://demo.local/media"));
+    }));
+    QTest::qWait(400);
+    for (const QString &uri : modelUris(model))
+        QVERIFY2(!uri.contains(QLatin1String("demo.ts.net")), qPrintable(uri));
+    noTailscale();
 }
 
 void TestServers::addsAndPersists()

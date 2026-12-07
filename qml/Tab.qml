@@ -370,6 +370,11 @@ FocusScope {
 
     function reload() { dirModel.reload(); }
 
+    // A tailnet machine listed in this tab's Network view, by its bare SFTP
+    // address: its name, and the address that signs in under a login name.
+    function tailnetMachineName(location) { return networkModel.tailnetMachineName(location); }
+    function tailnetLoginAddress(location, user) { return networkModel.tailnetLoginAddress(location, user); }
+
     // Quick Look (Space): the one selected item, or the current row, in the
     // system previewer. `toggle` makes a second Space close it.
     function previewRow() {

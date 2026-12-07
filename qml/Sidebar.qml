@@ -68,6 +68,7 @@ Rectangle {
     PlacesModel {
         id: places
         mounter: root.mounter
+        store: ServerStore
     }
 
     // Model count published for the UI verification script.
@@ -165,15 +166,26 @@ Rectangle {
             required property string section
 
             width: list.width
-            height: section === "Places" ? 4 : 15
+            height: section === "Places" ? 4 : section === "Tailnet" ? 37 : 15
 
             Rectangle {
                 visible: parent.section !== "Places"
                 anchors.horizontalCenter: parent.horizontalCenter
-                anchors.verticalCenter: parent.verticalCenter
+                y: 7
                 width: list.width - 16
                 height: 1
                 color: Colors.border
+            }
+            // The one section that says what it is: its rows are machines,
+            // which nothing else about them would tell apart from drives.
+            Text {
+                visible: parent.section === "Tailnet"
+                x: 16
+                y: 17
+                text: qsTr("Tailnet")
+                textFormat: Text.PlainText
+                color: Colors.textDim
+                font.pixelSize: 11
             }
         }
 
@@ -214,6 +226,7 @@ Rectangle {
             readonly property bool droppable: !root.picker && !root.reorderMode
                                               && (placeholder
                                               || (location !== ""
+                                                  && (section !== "Tailnet" || ejectable)
                                                   && location !== "recent:///"
                                                   && location !== "network:///"))
 

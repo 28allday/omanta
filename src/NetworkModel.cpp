@@ -1,7 +1,9 @@
 #include "NetworkModel.h"
 #include "DirectoryModel.h"
 #include "Location.h"
+#include "Tailnet.h"
 
+#include <QSet>
 #include <QTimer>
 #include <QUrl>
 
@@ -40,6 +42,10 @@ NetworkModel::NetworkModel(QObject *parent)
                                       G_CALLBACK(&NetworkModel::onMountsChanged), this);
     m_removedHandler = g_signal_connect(m_monitor, "mount-removed",
                                         G_CALLBACK(&NetworkModel::onMountsChanged), this);
+    connect(TailnetWatcher::instance(), &TailnetWatcher::changed, this, [this] {
+        if (m_active)
+            applyRows();
+    });
 }
 
 NetworkModel::~NetworkModel()
@@ -112,6 +118,26 @@ NetworkModel::Row NetworkModel::serverRow(const QString &uri)
     return row;
 }
 
+NetworkModel::Row NetworkModel::tailnetRow(const QString &name, const QString &host,
+                                           const QString &system)
+{
+    Row row = serverRow(QStringLiteral("sftp://%1/").arg(host));
+    row.entry.displayName = name;
+    row.entry.typeDescription = QStringLiteral("Tailscale machine (%1)").arg(system);
+    row.entry.iconNames = { QStringLiteral("network-server"), QStringLiteral("computer") };
+    return row;
+}
+
+QString NetworkModel::tailnetMachineName(const QString &location) const
+{
+    return TailnetWatcher::instance()->machineName(location);
+}
+
+QString NetworkModel::tailnetLoginAddress(const QString &location, const QString &user) const
+{
+    return TailnetWatcher::instance()->loginAddress(location, user);
+}
+
 void NetworkModel::appendUnique(QList<Row> &rows, Row row) const
 {
     const QString key = uriKey(row.uri);
@@ -175,6 +201,9 @@ void NetworkModel::reload()
     // a slow SMB browse must not delay the rows already known.
     m_discovered.clear();
     applyRows();
+    // The sidebar keeps the tailnet list current; ask again all the same,
+    // so opening the view shows the machines as they are now.
+    TailnetWatcher::instance()->refresh();
 
     GFile *network = g_file_new_for_uri("network:///");
     auto *pending = new Pending{ this, m_generation };
@@ -252,6 +281,19 @@ void NetworkModel::applyRows()
     // and rebuilt only on store/mount/discovery changes.
     beginResetModel();
     m_rows = immediateRows();
+    // A known server or a mounted share that already reaches a tailnet
+    // machine over SFTP stands for it: that row has the user's login name.
+    QSet<QString> reached;
+    for (const Row &row : std::as_const(m_rows)) {
+        const QString host = TailnetWatcher::sftpHost(row.uri);
+        if (!host.isEmpty())
+            reached.insert(host);
+    }
+    const QList<Tailnet::Machine> machines = TailnetWatcher::instance()->machines();
+    for (const Tailnet::Machine &machine : machines) {
+        if (!reached.contains(machine.host))
+            appendUnique(m_rows, tailnetRow(machine.name, machine.host, machine.system));
+    }
     for (const Row &row : std::as_const(m_discovered))
         appendUnique(m_rows, row);
     endResetModel();

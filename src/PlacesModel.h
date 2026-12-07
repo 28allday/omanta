@@ -8,6 +8,8 @@
 
 #include <gio/gio.h>
 
+#include "ServerStore.h"
+
 class Mounter;
 class QFileSystemWatcher;
 
@@ -15,8 +17,9 @@ class QFileSystemWatcher;
 // (shared with Nautilus and the file chooser), and the volumes and mounts
 // GVolumeMonitor reports.
 //
-// Four independent sections, each kept current by its own change source —
-// GVolumeMonitor signals for devices, a file watch for bookmarks. A change
+// Independent sections, each kept current by its own change source —
+// GVolumeMonitor signals for devices, a file watch for bookmarks, the
+// tailnet watcher for the machines on the user's Tailscale network. A change
 // re-derives only its own section's rows, in place; the other sections'
 // rows are never touched, so selection and hover state in the view survive
 // a USB stick appearing.
@@ -29,6 +32,9 @@ class PlacesModel : public QAbstractListModel
     // Supplies GMountOperations, so a volume that needs credentials asks
     // through the window's one dialog rather than failing.
     Q_PROPERTY(Mounter *mounter READ mounter WRITE setMounter NOTIFY mounterChanged)
+    // The known servers: a tailnet machine connected to before opens at the
+    // address remembered for it, which has the login name.
+    Q_PROPERTY(ServerStore *store READ store WRITE setStore NOTIFY storeChanged)
     // While a folder drag hovers the sidebar, the Bookmarks section ends in a
     // "New Bookmark" row to drop it on — Nautilus's placeholder. The row is
     // part of the model so it takes its place in the section like any other
@@ -41,7 +47,7 @@ public:
         NameRole = Qt::UserRole + 1,
         LocationRole,   // navigable location; empty for an unmounted volume
         IconSourceRole, // ready-made image://fileicon/... url
-        SectionRole,    // "Places" | "Devices" | "Bookmarks" | "Network"
+        SectionRole,    // "Places" | "Bookmarks" | "Devices" | "Tailnet"
         MountableRole,  // a volume that needs mounting before it has a location
         EjectableRole,
         PlaceholderRole, // the "New Bookmark" drop row, not a place
@@ -59,6 +65,8 @@ public:
 
     Mounter *mounter() const { return m_mounter; }
     void setMounter(Mounter *mounter);
+    ServerStore *store() const { return m_store; }
+    void setStore(ServerStore *store);
 
     // Mount the volume at `row`, then report where it landed. Asynchronous:
     // the result arrives as mounted()/mountFailed(), and the Devices section
@@ -98,6 +106,7 @@ public:
 Q_SIGNALS:
     void countChanged();
     void mounterChanged();
+    void storeChanged();
     void bookmarkDropTargetChanged();
     void mounted(const QString &location);
     void mountFailed(const QString &name, const QString &message);
@@ -124,6 +133,10 @@ private:
     QList<Place> placesSection() const;
     QList<Place> devicesSection() const;
     QList<Place> bookmarksSection() const;
+    // The online tailnet machines. One that is connected carries its mount
+    // (and so its eject button) here rather than as a second row in Devices.
+    QList<Place> tailnetSection() const;
+    void refreshNetworkSections();
     QString bookmarkIcon(const QString &location) const;
 
     // Replace one section's rows with fresh ones, leaving the rest alone.
@@ -134,6 +147,7 @@ private:
 
     QList<Place> m_places;
     Mounter *m_mounter = nullptr;
+    ServerStore *m_store = nullptr;
     GVolumeMonitor *m_monitor = nullptr;
     QList<gulong> m_monitorHandlers;
 

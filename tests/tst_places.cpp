@@ -1,4 +1,5 @@
 #include "PlacesModel.h"
+#include "ServerStore.h"
 #include "TestFixture.h"
 
 #include <gio/gio.h>
@@ -37,7 +38,12 @@ private Q_SLOTS:
     void moveBookmarkStaysInsideBookmarks();
     void reorderLeavesThePlaceholderAlone();
 
+    void tailnetMachinesGetTheirOwnSection();
+    void tailnetMachineOpensAtItsRememberedAddress();
+
 private:
+    // A stand-in tailscale that reports these machines as online.
+    void fakeTailscale(const QStringList &names);
     QString writeBookmarks(const QString &content);
     QTemporaryDir m_dir;
 };
@@ -54,12 +60,40 @@ QString TestPlaces::writeBookmarks(const QString &content)
     return path;
 }
 
+void TestPlaces::fakeTailscale(const QStringList &names)
+{
+    QByteArray peers;
+    for (const QString &name : names) {
+        if (!peers.isEmpty())
+            peers += ',';
+        peers += "\"k-" + name.toUtf8() + "\": {\"HostName\": \"" + name.toUtf8()
+            + "\", \"DNSName\": \"" + name.toLower().toUtf8()
+            + ".demo.ts.net.\", \"OS\": \"linux\", \"Online\": true}";
+    }
+    QFile data(m_dir.filePath(QStringLiteral("status.json")));
+    QVERIFY(data.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    data.write("{\"BackendState\": \"Running\", \"Self\": {\"Online\": true}, \"Peer\": {"
+               + peers + "}}");
+    data.close();
+    const QString script = m_dir.filePath(QStringLiteral("tailscale"));
+    QFile file(script);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write("#!/bin/sh\ncat \"$(dirname \"$0\")/status.json\"\n");
+    file.close();
+    QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    qputenv("OMANTA_TAILSCALE", script.toUtf8());
+}
+
 void TestPlaces::initTestCase()
 {
     // The constructor once called devicesSection() before the volume monitor
     // existed — a GLib CRITICAL and a permanently empty Devices section, and
     // nothing else visible. Fatal criticals turn that mistake into a failure.
     g_log_set_always_fatal(G_LOG_LEVEL_CRITICAL);
+
+    // The machine's own tailnet stays out of every listing here.
+    qputenv("OMANTA_TAILSCALE", m_dir.filePath(QStringLiteral("no-such-program")).toUtf8());
+    qputenv("OMANTA_SERVERS_FILE", m_dir.filePath(QStringLiteral("servers")).toUtf8());
 
     qputenv("OMANTA_BOOKMARKS_FILE",
             writeBookmarks(QStringLiteral("file:///tmp Scratch\n"
@@ -444,6 +478,90 @@ void TestPlaces::reorderLeavesThePlaceholderAlone()
     model.moveBookmark(first + 1, first);
     model.saveBookmarkOrder();
     QCOMPARE(readFile(path), QStringLiteral("file:///var/log\nfile:///tmp Scratch\n"));
+}
+
+static QString locationOf(PlacesModel &model, const QString &section, const QString &name)
+{
+    for (int row = 0; row < model.rowCount(); ++row) {
+        const QModelIndex index = model.index(row, 0);
+        if (model.data(index, PlacesModel::SectionRole).toString() == section
+            && model.data(index, PlacesModel::NameRole).toString() == name)
+            return model.data(index, PlacesModel::LocationRole).toString();
+    }
+    return {};
+}
+
+void TestPlaces::tailnetMachinesGetTheirOwnSection()
+{
+    {
+        // No Tailscale, no section.
+        PlacesModel model;
+        QTest::qWait(150);
+        QVERIFY(namesInSection(model, QStringLiteral("Tailnet")).isEmpty());
+    }
+
+    fakeTailscale({ QStringLiteral("Studio"), QStringLiteral("attic") });
+    PlacesModel model;
+    QTRY_COMPARE(namesInSection(model, QStringLiteral("Tailnet")),
+                 QStringList({ QStringLiteral("attic"), QStringLiteral("Studio") }));
+
+    // Each opens over SFTP at its tailnet name, and nothing here is a
+    // volume to mount or a mount to eject.
+    QCOMPARE(locationOf(model, QStringLiteral("Tailnet"), QStringLiteral("Studio")),
+             QStringLiteral("sftp://studio.demo.ts.net/"));
+    QCOMPARE(model.rowForLocation(QStringLiteral("sftp://studio.demo.ts.net/")),
+             model.rowCount() - 1);
+    const QModelIndex last = model.index(model.rowCount() - 1, 0);
+    QCOMPARE(model.data(last, PlacesModel::SectionRole).toString(), QStringLiteral("Tailnet"));
+    QVERIFY(!model.data(last, PlacesModel::MountableRole).toBool());
+    QVERIFY(!model.data(last, PlacesModel::EjectableRole).toBool());
+
+    // The section is the last one, and still contiguous.
+    QStringList sections;
+    for (int row = 0; row < model.rowCount(); ++row) {
+        const QString section = model.data(model.index(row, 0), PlacesModel::SectionRole).toString();
+        if (sections.isEmpty() || sections.last() != section)
+            sections.append(section);
+    }
+    QCOMPARE(sections.last(), QStringLiteral("Tailnet"));
+    QCOMPARE(sections.count(QStringLiteral("Tailnet")), 1);
+
+    // A machine that goes offline leaves; one that arrives joins. The other
+    // sections' rows are not touched.
+    const QStringList before = namesInSection(model, QStringLiteral("Places"));
+    fakeTailscale({ QStringLiteral("Studio"), QStringLiteral("cellar") });
+    PlacesModel second; // attaching asks tailscale again
+    QTRY_COMPARE(namesInSection(model, QStringLiteral("Tailnet")),
+                 QStringList({ QStringLiteral("cellar"), QStringLiteral("Studio") }));
+    QCOMPARE(namesInSection(model, QStringLiteral("Places")), before);
+
+    qputenv("OMANTA_TAILSCALE", m_dir.filePath(QStringLiteral("no-such-program")).toUtf8());
+    PlacesModel third;
+    QTRY_VERIFY(namesInSection(model, QStringLiteral("Tailnet")).isEmpty());
+}
+
+void TestPlaces::tailnetMachineOpensAtItsRememberedAddress()
+{
+    QFile::remove(m_dir.filePath(QStringLiteral("servers")));
+    fakeTailscale({ QStringLiteral("Studio"), QStringLiteral("attic") });
+    ServerStore store;
+    PlacesModel model;
+    model.setStore(&store);
+    QTRY_COMPARE(namesInSection(model, QStringLiteral("Tailnet")).size(), 2);
+
+    // Connected to once under a login name: that address is the row's.
+    store.add(QStringLiteral("sftp://editor@studio.demo.ts.net/"));
+    QTRY_COMPARE(locationOf(model, QStringLiteral("Tailnet"), QStringLiteral("Studio")),
+                 QStringLiteral("sftp://editor@studio.demo.ts.net"));
+    QCOMPARE(locationOf(model, QStringLiteral("Tailnet"), QStringLiteral("attic")),
+             QStringLiteral("sftp://attic.demo.ts.net/"));
+
+    // Forgotten again, the row falls back to the bare address.
+    store.remove({ QStringLiteral("sftp://editor@studio.demo.ts.net/") });
+    QTRY_COMPARE(locationOf(model, QStringLiteral("Tailnet"), QStringLiteral("Studio")),
+                 QStringLiteral("sftp://studio.demo.ts.net/"));
+
+    qputenv("OMANTA_TAILSCALE", m_dir.filePath(QStringLiteral("no-such-program")).toUtf8());
 }
 
 QTEST_GUILESS_MAIN(TestPlaces)
