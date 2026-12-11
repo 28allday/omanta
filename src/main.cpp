@@ -10,12 +10,14 @@
 #include "FileChooserPortal.h"
 #include "IconImageProvider.h"
 #include "Platform.h"
+#include "PortalNameHold.h"
 #include "SystemTheme.h"
 #include "ThumbnailProvider.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusServiceWatcher>
 #include <QDir>
@@ -146,7 +148,10 @@ bool portalFrontendIsStarting(int argc, char *argv[])
 // without the desktop's Qt theme (see main). It leaves as soon as the portal
 // is up, or after any dialog it was asked for in that moment, so the next
 // one gets a picker with the desktop's fonts and icons.
-int runPortal(QGuiApplication &app, bool plainStart)
+//
+// `hold`: the bus name, taken before the application object existed (see
+// PortalNameHold); null for the probe and where there was no bus to ask.
+int runPortal(QGuiApplication &app, bool plainStart, PortalNameHold *hold)
 {
     app.setDesktopFileName(QStringLiteral("omanta-picker"));
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
@@ -178,7 +183,18 @@ int runPortal(QGuiApplication &app, bool plainStart)
         std::fprintf(stderr, "omanta: could not export the file chooser\n");
         return 1;
     }
-    if (!session.registerService(QLatin1String(FileChooserPortal::ServiceName))) {
+    if (hold) {
+        // Next in line for the name, then the hold lets go of it: the calls
+        // it kept, the one that started us among them, come to us through it.
+        const auto queued = session.interface()->registerService(
+            QLatin1String(FileChooserPortal::ServiceName), QDBusConnectionInterface::QueueService,
+            QDBusConnectionInterface::DontAllowReplacement);
+        if (!queued.isValid()) {
+            std::fprintf(stderr, "omanta: could not take the file chooser's name\n");
+            return 1;
+        }
+        hold->handOver(session.baseService().toUtf8());
+    } else if (!session.registerService(QLatin1String(FileChooserPortal::ServiceName))) {
         // Another picker process already serves; nothing for this one to do.
         return 0;
     }
@@ -238,12 +254,23 @@ int main(int argc, char *argv[])
         qputenv("QT_NO_XDG_DESKTOP_PORTAL", "1");
     }
 
+    // Any other picker start: the name first, on a connection of its own,
+    // so the portal is not kept waiting for it while the theme asks the
+    // portal for its settings.
+    PortalNameHold *portalHold = nullptr;
+    if (isPortalRun(argc, argv) && !plainPortalStart
+        && PortalNameHold::take(FileChooserPortal::ServiceName, &portalHold)
+               == PortalNameHold::Result::Taken) {
+        // Another picker process already serves; nothing for this one to do.
+        return 0;
+    }
+
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("omanta"));
     app.setApplicationDisplayName(QStringLiteral("Files"));
     app.setOrganizationDomain(QStringLiteral("omarchy.org"));
     app.setDesktopFileName(QStringLiteral("omanta"));
-    app.setApplicationVersion(QStringLiteral("0.1.37"));
+    app.setApplicationVersion(QStringLiteral("0.1.38"));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Browse files."));
@@ -273,7 +300,7 @@ int main(int argc, char *argv[])
     parser.process(app);
 
     if (parser.isSet(portalOption))
-        return runPortal(app, plainPortalStart);
+        return runPortal(app, plainPortalStart, portalHold);
 
     QStringList paths;
     for (const QString &argument : parser.positionalArguments()) {

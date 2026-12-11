@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(omanta VERSION 0.1.37 LANGUAGES CXX)
+project(omanta VERSION 0.1.38 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -44,6 +44,8 @@ set(OMANTA_SOURCES
     src/FileSortFilterModel.h
     src/FileChooserPortal.cpp
     src/FileChooserPortal.h
+    src/PortalNameHold.cpp
+    src/PortalNameHold.h
     src/IconImageProvider.cpp
     src/IconImageProvider.h
     src/Location.cpp
