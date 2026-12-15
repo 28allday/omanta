@@ -393,7 +393,7 @@ Window {
             elide: Text.ElideMiddle
             text: button.label
             color: button.primary ? Colors.window : Colors.text
-            font.pixelSize: 13
+            font.pixelSize: Colors.sp(13)
             font.bold: button.primary
         }
 
@@ -434,7 +434,7 @@ Window {
             text: dropdown.currentIndex >= 0 && dropdown.currentIndex < dropdown.options.length
                   ? dropdown.options[dropdown.currentIndex].label : ""
             color: Colors.text
-            font.pixelSize: 13
+            font.pixelSize: Colors.sp(13)
         }
 
         Text {
@@ -445,7 +445,7 @@ Window {
             anchors.verticalCenter: parent.verticalCenter
             text: "▾"
             color: Colors.textDim
-            font.pixelSize: 12
+            font.pixelSize: Colors.sp(12)
         }
 
         MouseArea {
@@ -456,24 +456,17 @@ Window {
             onClicked: dropdownMenu.popup(dropdown, 0, dropdown.height)
         }
 
-        Menu {
+        OmMenu {
             id: dropdownMenu
 
             Instantiator {
                 model: dropdown.options
-                delegate: MenuItem {
+                delegate: OmMenuItem {
                     required property int index
                     required property var modelData
 
-                    contentItem: Text {
-                        textFormat: Text.PlainText
-                        leftPadding: 4
-                        text: modelData.label
-                        color: Colors.text
-                        font.pixelSize: 13
-                        font.bold: index === dropdown.currentIndex
-                        verticalAlignment: Text.AlignVCenter
-                    }
+                    text: modelData.label
+                    font.bold: index === dropdown.currentIndex
                     onTriggered: dropdown.picked(index)
                 }
                 onObjectAdded: (index, object) => dropdownMenu.insertItem(index, object)
@@ -490,7 +483,7 @@ Window {
         // navigation row.
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 52
+            Layout.preferredHeight: Math.max(52, Math.round(52 * Colors.textScale))
             color: Colors.chrome
 
             RowLayout {
@@ -510,7 +503,7 @@ Window {
                         elide: Text.ElideRight
                         text: root.heading
                         color: Colors.text
-                        font.pixelSize: 14
+                        font.pixelSize: Colors.sp(14)
                         font.bold: true
                     }
 
@@ -521,19 +514,19 @@ Window {
                         elide: Text.ElideRight
                         text: root.caption
                         color: Colors.textDim
-                        font.pixelSize: 11
+                        font.pixelSize: Colors.sp(11)
                     }
                 }
 
                 ToolbarButton {
-                    symbol: "←"
+                    glyph: "toolbar-back"
                     tip: qsTr("Back (Alt+Left)")
                     enabled: pane.history.canGoBack
                     onTriggered: pane.goBack()
                 }
 
                 ToolbarButton {
-                    symbol: "→"
+                    glyph: "toolbar-forward"
                     tip: qsTr("Forward (Alt+Right)")
                     enabled: pane.history.canGoForward
                     onTriggered: pane.goForward()
@@ -542,7 +535,7 @@ Window {
                 PathBar {
                     id: pathBar
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
+                    Layout.preferredHeight: Math.max(32, Math.round(32 * Colors.textScale))
                     visible: !root.searchOpen
                     path: pane.path
                     showMenu: false
@@ -551,7 +544,7 @@ Window {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
+                    Layout.preferredHeight: Math.max(32, Math.round(32 * Colors.textScale))
                     visible: root.searchOpen
                     radius: Colors.radius
                     color: Colors.window
@@ -563,7 +556,7 @@ Window {
                         anchors.fill: parent
                         anchors.leftMargin: 6
                         color: Colors.text
-                        font.pixelSize: 13
+                        font.pixelSize: Colors.sp(13)
                         background: null
                         placeholderText: qsTr("Search current folder")
                         selectByMouse: true
@@ -577,7 +570,7 @@ Window {
                 }
 
                 ToolbarButton {
-                    symbol: "⌕"
+                    glyph: "toolbar-search"
                     tip: qsTr("Search (Ctrl+F)")
                     active: root.searchOpen
                     onTriggered: root.searchOpen ? root.closeSearch() : root.openSearch()
@@ -586,7 +579,7 @@ Window {
                 ToolbarButton {
                     objectName: "pickerNewFolder"
                     visible: !root.openingFiles
-                    symbol: "+"
+                    glyph: "toolbar-plus"
                     tip: qsTr("New Folder (Ctrl+Shift+N)")
                     enabled: root.folderIsReal
                     onTriggered: newFolderPrompt.ask()
@@ -601,7 +594,7 @@ Window {
                 }
 
                 ToolbarButton {
-                    symbol: pane.viewMode === "list" ? "▦" : "☰"
+                    glyph: pane.viewMode === "list" ? "view-grid" : "view-list"
                     tip: pane.viewMode === "list" ? qsTr("Icon view") : qsTr("List view")
                     onTriggered: pane.viewMode = pane.viewMode === "list" ? "icon" : "list"
                 }
@@ -618,7 +611,7 @@ Window {
         // Save: the name comes first, focused, stem selected.
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 52
+            Layout.preferredHeight: Math.max(52, Math.round(52 * Colors.textScale))
             visible: root.saving
             color: Colors.window
 
@@ -633,7 +626,7 @@ Window {
                     Layout.preferredWidth: sidebar.width - 28
                     text: qsTr("Name")
                     color: Colors.textDim
-                    font.pixelSize: 13
+                    font.pixelSize: Colors.sp(13)
                 }
 
                 TextField {
@@ -642,7 +635,7 @@ Window {
                     Layout.preferredWidth: 480
                     Layout.preferredHeight: 34
                     color: Colors.text
-                    font.pixelSize: 13
+                    font.pixelSize: Colors.sp(13)
                     selectByMouse: true
                     background: Rectangle {
                         radius: Colors.radius
@@ -771,7 +764,7 @@ Window {
                             : root.selectedRows.length > 1 ? qsTr("%n items", "", root.selectedRows.length)
                             : (Platform.baseName(root.folder) || root.folder)
                         color: Colors.text
-                        font.pixelSize: 14
+                        font.pixelSize: Colors.sp(14)
                         font.bold: true
                     }
 
@@ -781,28 +774,28 @@ Window {
                         columnSpacing: 12
                         rowSpacing: 6
 
-                        Text { textFormat: Text.PlainText; text: qsTr("Size"); color: Colors.textDim; font.pixelSize: 12 }
+                        Text { textFormat: Text.PlainText; text: qsTr("Size"); color: Colors.textDim; font.pixelSize: Colors.sp(12) }
                         Text {
                             textFormat: Text.PlainText
                             text: preview.row ? Platform.formatSize(preview.row.size) : ""
                             color: Colors.text
-                            font.pixelSize: 12
+                            font.pixelSize: Colors.sp(12)
                         }
-                        Text { textFormat: Text.PlainText; text: qsTr("Type"); color: Colors.textDim; font.pixelSize: 12 }
+                        Text { textFormat: Text.PlainText; text: qsTr("Type"); color: Colors.textDim; font.pixelSize: Colors.sp(12) }
                         Text {
                             textFormat: Text.PlainText
                             width: 150
                             elide: Text.ElideRight
                             text: preview.row ? preview.row.typeDescription : ""
                             color: Colors.text
-                            font.pixelSize: 12
+                            font.pixelSize: Colors.sp(12)
                         }
-                        Text { textFormat: Text.PlainText; text: qsTr("Modified"); color: Colors.textDim; font.pixelSize: 12 }
+                        Text { textFormat: Text.PlainText; text: qsTr("Modified"); color: Colors.textDim; font.pixelSize: Colors.sp(12) }
                         Text {
                             textFormat: Text.PlainText
                             text: preview.row ? Platform.formatModified(preview.row.modified) : ""
                             color: Colors.text
-                            font.pixelSize: 12
+                            font.pixelSize: Colors.sp(12)
                         }
                     }
 
@@ -813,7 +806,7 @@ Window {
                         wrapMode: Text.Wrap
                         text: qsTr("Not a file type this app asked for")
                         color: Colors.textDim
-                        font.pixelSize: 12
+                        font.pixelSize: Colors.sp(12)
                     }
                 }
             }
@@ -822,7 +815,7 @@ Window {
         // Footer: file type, the app's choices, and the answer.
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 56
+            Layout.preferredHeight: Math.max(56, Math.round(56 * Colors.textScale))
             color: Colors.chrome
 
             Rectangle {
@@ -842,7 +835,7 @@ Window {
                     visible: root.filters.length > 0
                     text: root.saving ? qsTr("Type") : qsTr("Show")
                     color: Colors.textDim
-                    font.pixelSize: 13
+                    font.pixelSize: Colors.sp(13)
                 }
 
                 Dropdown {
@@ -895,7 +888,7 @@ Window {
                                     visible: choice.value === "true"
                                     text: "✓"
                                     color: Colors.window
-                                    font.pixelSize: 12
+                                    font.pixelSize: Colors.sp(12)
                                     font.bold: true
                                 }
 
@@ -911,7 +904,7 @@ Window {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: choice.modelData.label
                                 color: choice.isCheck ? Colors.text : Colors.textDim
-                                font.pixelSize: 13
+                                font.pixelSize: Colors.sp(13)
 
                                 MouseArea {
                                     anchors.fill: parent
@@ -940,7 +933,7 @@ Window {
                     elide: Text.ElideMiddle
                     text: root.statusText
                     color: Colors.textDim
-                    font.pixelSize: 12
+                    font.pixelSize: Colors.sp(12)
                 }
 
                 PickerButton {

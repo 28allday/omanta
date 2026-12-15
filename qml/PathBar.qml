@@ -29,7 +29,7 @@ FocusScope {
         return "drive-harddisk";
     }
 
-    implicitHeight: 32
+    implicitHeight: Math.max(32, Math.round(32 * Colors.textScale))
 
     function beginEditing() {
         editing = true;
@@ -131,7 +131,7 @@ FocusScope {
                         visible: index > 0
                         text: "/"
                         color: Colors.textDim
-                        font.pixelSize: 13
+                        font.pixelSize: Colors.sp(13)
                         leftPadding: 2
                         rightPadding: 2
                     }
@@ -152,7 +152,7 @@ FocusScope {
                             // are; asking Platform again would re-walk the whole
                             // path once per crumb, on every re-evaluation.
                             color: index === crumbs.count - 1 ? Colors.text : Colors.textDim
-                            font.pixelSize: 13
+                            font.pixelSize: Colors.sp(13)
                         }
 
                         MouseArea {
@@ -217,7 +217,7 @@ FocusScope {
         anchors.fill: parent
         visible: root.editing
         color: Colors.text
-        font.pixelSize: 13
+        font.pixelSize: Colors.sp(13)
         leftPadding: 10
         background: null
         selectByMouse: true

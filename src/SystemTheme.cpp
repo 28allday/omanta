@@ -13,6 +13,7 @@
 #include <QGuiApplication>
 #include <QStandardPaths>
 #include <QStyleHints>
+#include <cmath>
 
 namespace {
 
@@ -20,13 +21,14 @@ constexpr const char *kPortalService = "org.freedesktop.portal.Desktop";
 constexpr const char *kPortalPath = "/org/freedesktop/portal/desktop";
 constexpr const char *kPortalSettings = "org.freedesktop.portal.Settings";
 constexpr const char *kAppearance = "org.freedesktop.appearance";
+constexpr const char *kGnomeInterface = "org.gnome.desktop.interface";
 
-QDBusMessage readOne(const QString &key)
+QDBusMessage readOne(const QString &nameSpace, const QString &key)
 {
     QDBusMessage message = QDBusMessage::createMethodCall(
         QLatin1String(kPortalService), QLatin1String(kPortalPath),
         QLatin1String(kPortalSettings), QStringLiteral("ReadOne"));
-    message << QLatin1String(kAppearance) << key;
+    message << nameSpace << key;
     return message;
 }
 
@@ -46,6 +48,11 @@ SystemTheme::SystemTheme(QObject *parent)
 {
     // Qt already tracks the colour scheme on most setups; the portal is the
     // authority when it answers, and this is a sane value until it does.
+    if (auto *guiApp = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        Q_UNUSED(guiApp);
+        m_baseFont = QGuiApplication::font();
+        m_hasBaseFont = true;
+    }
     if (auto *hints = QGuiApplication::styleHints())
         m_darkMode = hints->colorScheme() != Qt::ColorScheme::Light;
 
@@ -61,8 +68,19 @@ SystemTheme::SystemTheme(QObject *parent)
         });
     }
 
+    const QString scaleOverride = qEnvironmentVariable("OMANTA_TEXT_SCALE");
+    if (!scaleOverride.isEmpty()) {
+        bool ok = false;
+        const double scale = scaleOverride.toDouble(&ok);
+        if (ok && scale > 0) {
+            m_textScaleOverride = true;
+            setTextScale(scale);
+        }
+    }
+
     requestPortalDarkMode();
-    requestPortalTextScale();
+    if (!m_textScaleOverride)
+        requestPortalTextScale();
 
     // omarchy-theme-set rewrites the whole current/theme directory, which
     // arrives as a burst of watcher events; settle before re-reading.
@@ -87,10 +105,26 @@ void SystemTheme::setDarkMode(bool dark)
 
 void SystemTheme::setTextScale(qreal scale)
 {
-    if (qFuzzyCompare(m_textScale, scale) || scale <= 0)
+    if (std::isnan(scale) || scale <= 0)
+        return;
+    scale = qBound(qreal(0.5), scale, qreal(3.0));
+    if (qFuzzyCompare(m_textScale, scale))
         return;
     m_textScale = scale;
+    applyAppFontScale();
     Q_EMIT textScaleChanged();
+}
+
+void SystemTheme::applyAppFontScale()
+{
+    if (!m_hasBaseFont)
+        return;
+    QFont font = m_baseFont;
+    if (font.pointSizeF() > 0)
+        font.setPointSizeF(font.pointSizeF() * m_textScale);
+    else if (font.pixelSize() > 0)
+        font.setPixelSize(qMax(8, qRound(font.pixelSize() * m_textScale)));
+    QGuiApplication::setFont(font);
 }
 
 void SystemTheme::applyColorScheme(uint scheme)
@@ -107,7 +141,8 @@ void SystemTheme::applyColorScheme(uint scheme)
 
 void SystemTheme::requestPortalDarkMode()
 {
-    auto pending = QDBusConnection::sessionBus().asyncCall(readOne(QStringLiteral("color-scheme")));
+    auto pending = QDBusConnection::sessionBus().asyncCall(
+        readOne(QLatin1String(kAppearance), QStringLiteral("color-scheme")));
     auto *watcher = new QDBusPendingCallWatcher(pending, this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
         QDBusPendingReply<QDBusVariant> reply = *call;
@@ -119,7 +154,11 @@ void SystemTheme::requestPortalDarkMode()
 
 void SystemTheme::requestPortalTextScale()
 {
-    auto pending = QDBusConnection::sessionBus().asyncCall(readOne(QStringLiteral("text-scaling-factor")));
+    // GNOME / GTK portals expose text-scaling-factor under
+    // org.gnome.desktop.interface; fall back to org.freedesktop.appearance
+    // for portals that publish it there instead.
+    auto pending = QDBusConnection::sessionBus().asyncCall(
+        readOne(QLatin1String(kGnomeInterface), QStringLiteral("text-scaling-factor")));
     auto *watcher = new QDBusPendingCallWatcher(pending, this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
         QDBusPendingReply<QDBusVariant> reply = *call;
@@ -127,6 +166,20 @@ void SystemTheme::requestPortalTextScale()
             const double scale = reply.value().variant().toDouble();
             if (scale > 0)
                 setTextScale(scale);
+        } else {
+            auto fallback = QDBusConnection::sessionBus().asyncCall(
+                readOne(QLatin1String(kAppearance), QStringLiteral("text-scaling-factor")));
+            auto *fallbackWatcher = new QDBusPendingCallWatcher(fallback, this);
+            connect(fallbackWatcher, &QDBusPendingCallWatcher::finished, this,
+                    [this](QDBusPendingCallWatcher *fallbackCall) {
+                QDBusPendingReply<QDBusVariant> fallbackReply = *fallbackCall;
+                if (!fallbackReply.isError()) {
+                    const double scale = fallbackReply.value().variant().toDouble();
+                    if (scale > 0)
+                        setTextScale(scale);
+                }
+                fallbackCall->deleteLater();
+            });
         }
         call->deleteLater();
     });
@@ -135,13 +188,16 @@ void SystemTheme::requestPortalTextScale()
 void SystemTheme::handlePortalSettingChanged(const QString &nameSpace, const QString &key,
                                              const QDBusVariant &value)
 {
-    if (nameSpace != QLatin1String(kAppearance))
-        return;
-
-    if (key == QLatin1String("color-scheme"))
-        applyColorScheme(value.variant().toUInt());
-    else if (key == QLatin1String("text-scaling-factor"))
+    if (nameSpace == QLatin1String(kAppearance)) {
+        if (key == QLatin1String("color-scheme"))
+            applyColorScheme(value.variant().toUInt());
+        else if (key == QLatin1String("text-scaling-factor") && !m_textScaleOverride)
+            setTextScale(value.variant().toDouble());
+    } else if (nameSpace == QLatin1String(kGnomeInterface)
+               && key == QLatin1String("text-scaling-factor")
+               && !m_textScaleOverride) {
         setTextScale(value.variant().toDouble());
+    }
 }
 
 // ---- Omarchy theme colours -------------------------------------------------

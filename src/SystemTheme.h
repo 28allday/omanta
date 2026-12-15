@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QFont>
 #include <QHash>
 #include <QObject>
 #include <QString>
@@ -80,6 +81,7 @@ private:
     void applyColorScheme(uint scheme);
     void setDarkMode(bool dark);
     void setTextScale(qreal scale);
+    void applyAppFontScale();
 
     QString themeColorsPath() const;
     void watchThemeColors();
@@ -87,6 +89,9 @@ private:
 
     bool m_darkMode = true;
     qreal m_textScale = 1.0;
+    bool m_textScaleOverride = false;
+    QFont m_baseFont;
+    bool m_hasBaseFont = false;
 
     bool m_hasThemeColors = false;
     QColor m_window;

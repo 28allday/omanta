@@ -49,7 +49,10 @@ Item {
         visible: root.glyph !== ""
         width: 16
         height: 16
-        sourceSize: Qt.size(32, 32)
+        // The provider already receives physical pixels (sourceSize is
+        // scaled by the screen's ratio), so ask for exactly the shown size —
+        // 32 here was drawn at 2x and shrunk, softening every edge.
+        sourceSize: Qt.size(16, 16)
         source: root.glyph === "" ? ""
               : Colors.tint("image://fileicon/" + root.glyph,
                             root.active ? Colors.selectionText
@@ -63,10 +66,20 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: if (root.enabled) root.triggered()
+        onClicked: {
+            root.tipDismissed = true;
+            if (root.enabled)
+                root.triggered();
+        }
+        onContainsMouseChanged: if (!containsMouse) root.tipDismissed = false
     }
 
-    ToolTip.visible: mouse.containsMouse && root.tip !== ""
-    ToolTip.text: root.tip
-    ToolTip.delay: 600
+    // A click dismisses the tip until the pointer leaves, so it never sits
+    // on top of the menu or popover the button just opened.
+    property bool tipDismissed: false
+
+    OmToolTip {
+        visible: mouse.containsMouse && root.tip !== "" && !root.tipDismissed
+        text: root.tip
+    }
 }

@@ -214,7 +214,7 @@ Window {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 44
+            Layout.preferredHeight: Math.max(44, Math.round(44 * Colors.textScale))
             color: Colors.chrome
 
             RowLayout {
@@ -245,7 +245,7 @@ Window {
                     }
 
                     ToolbarButton {
-                        symbol: "⌕"
+                        glyph: "toolbar-search"
                         tip: "Search (Ctrl+F)"
                         active: root.searchOpen
                         onTriggered: root.searchOpen ? root.closeSearch() : root.openSearch()
@@ -256,7 +256,7 @@ Window {
                     ToolbarButton {
                         id: newFolderButton
                         objectName: "newFolderButton"
-                        symbol: "+"
+                        glyph: "toolbar-plus"
                         tip: qsTr("New Folder (Ctrl+Shift+N)")
                         enabled: root.currentTab !== null && root.viewWritable
                         onTriggered: root.newFolder()
@@ -272,27 +272,27 @@ Window {
                         rightPadding: newFolderButton.width + 4
                         text: "Files"
                         color: Colors.text
-                        font.pixelSize: 14
+                        font.pixelSize: Colors.sp(14)
                         font.bold: true
                     }
 
                     ToolbarButton {
                         id: menuButton
-                        symbol: "≡"
+                        glyph: "toolbar-menu"
                         tip: "Main menu"
                         onTriggered: mainMenu.popup(menuButton, 0, menuButton.height)
                     }
                 }
 
                 ToolbarButton {
-                    symbol: "←"
+                    glyph: "toolbar-back"
                     tip: "Back (Alt+Left)"
                     enabled: root.currentTab && root.currentTab.history.canGoBack
                     onTriggered: root.currentTab.goBack()
                 }
 
                 ToolbarButton {
-                    symbol: "→"
+                    glyph: "toolbar-forward"
                     tip: "Forward (Alt+Right)"
                     enabled: root.currentTab && root.currentTab.history.canGoForward
                     onTriggered: root.currentTab.goForward()
@@ -303,7 +303,7 @@ Window {
                     objectName: "pathBar"
 
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
+                    Layout.preferredHeight: Math.max(32, Math.round(32 * Colors.textScale))
                     visible: !root.searchOpen
                     path: root.currentTab ? root.currentTab.path : ""
                     onMenuRequested: pathBarMenu.popup()
@@ -323,7 +323,7 @@ Window {
                 // tab so switching tabs shows that tab's search.
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
+                    Layout.preferredHeight: Math.max(32, Math.round(32 * Colors.textScale))
                     visible: root.searchOpen
                     radius: Colors.radius
                     color: Colors.window
@@ -336,11 +336,10 @@ Window {
                         anchors.rightMargin: 6
                         spacing: 6
 
-                        Text {
-                            textFormat: Text.PlainText
-                            text: "⌕"
-                            color: Colors.textDim
-                            font.pixelSize: 15
+                        Glyph {
+                            name: "search"
+                            tint: Colors.textDim
+                            size: 16
                         }
 
                         TextField {
@@ -348,7 +347,7 @@ Window {
 
                             Layout.fillWidth: true
                             color: Colors.text
-                            font.pixelSize: 13
+                            font.pixelSize: Colors.sp(13)
                             background: null
                             placeholderText: qsTr("Search current folder")
                             selectByMouse: true
@@ -370,7 +369,7 @@ Window {
                             visible: root.currentTab && root.currentTab.searching
                             text: qsTr("searching…")
                             color: Colors.accent
-                            font.pixelSize: 11
+                            font.pixelSize: Colors.sp(11)
                         }
 
                         // File-name vs full-text, Nautilus's search filter
@@ -392,7 +391,7 @@ Window {
                                 anchors.centerIn: parent
                                 text: qsTr("Contents")
                                 color: root.searchContent ? Colors.selectionText : Colors.textDim
-                                font.pixelSize: 11
+                                font.pixelSize: Colors.sp(11)
                             }
 
                             MouseArea {
@@ -403,9 +402,10 @@ Window {
                                 onClicked: root.toggleSearchContent()
                             }
 
-                            ToolTip.visible: contentsMouse.containsMouse
-                            ToolTip.text: qsTr("Search file contents (Ctrl+Shift+F)")
-                            ToolTip.delay: 600
+                            OmToolTip {
+                                visible: contentsMouse.containsMouse
+                                text: qsTr("Search file contents (Ctrl+Shift+F)")
+                            }
                         }
 
                         // Nautilus's search filters: a date window and a file
@@ -430,7 +430,7 @@ Window {
                                 anchors.centerIn: parent
                                 text: qsTr("Filters")
                                 color: parent.filtersActive ? Colors.selectionText : Colors.textDim
-                                font.pixelSize: 11
+                                font.pixelSize: Colors.sp(11)
                             }
 
                             MouseArea {
@@ -442,9 +442,10 @@ Window {
                                                                  : filterPopover.open()
                             }
 
-                            ToolTip.visible: filtersMouse.containsMouse && !filterPopover.visible
-                            ToolTip.text: qsTr("Filter by date and file type")
-                            ToolTip.delay: 600
+                            OmToolTip {
+                                visible: filtersMouse.containsMouse && !filterPopover.visible
+                                text: qsTr("Filter by date and file type")
+                            }
 
                             Popup {
                                 id: filterPopover
@@ -500,7 +501,7 @@ Window {
                                         textFormat: Text.PlainText
                                         text: qsTr("When")
                                         color: Colors.text
-                                        font.pixelSize: 12
+                                        font.pixelSize: Colors.sp(12)
                                         font.bold: true
                                     }
 
@@ -529,7 +530,7 @@ Window {
                                         textFormat: Text.PlainText
                                         text: qsTr("What")
                                         color: Colors.text
-                                        font.pixelSize: 12
+                                        font.pixelSize: Colors.sp(12)
                                         font.bold: true
                                     }
 
@@ -549,8 +550,7 @@ Window {
                 ToolbarButton {
                     // Shows the view you'd switch TO: four squares for grid,
                     // lines for list. "▦" was a crosshatch mess at 15px.
-                    glyph: root.currentTab && root.currentTab.viewMode === "list" ? "view-grid" : ""
-                    symbol: "☰"
+                    glyph: root.currentTab && root.currentTab.viewMode === "list" ? "view-grid" : "view-list"
                     tip: "Switch view (Ctrl+1 / Ctrl+2)"
                     onTriggered: {
                         if (root.currentTab)
@@ -560,15 +560,13 @@ Window {
 
                 ToolbarButton {
                     id: viewOptionsButton
-                    symbol: "▼"
-                    symbolSize: 12
+                    glyph: "toolbar-dropdown"
                     tip: "View options"
                     onTriggered: viewOptionsMenu.popup(viewOptionsButton, 0, viewOptionsButton.height)
                 }
 
                 ToolbarButton {
-                    symbol: "✕"
-                    symbolSize: 13
+                    glyph: "toolbar-close"
                     tip: "Close window (Ctrl+Shift+W)"
                     onTriggered: root.close()
                 }
@@ -578,7 +576,7 @@ Window {
         // Tab strip, hidden when there is only one tab — same as Nautilus.
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: visible ? 32 : 0
+            Layout.preferredHeight: visible ? Math.max(32, Math.round(32 * Colors.textScale)) : 0
             visible: tabModel.count > 1
             color: Colors.chrome
 
@@ -596,7 +594,7 @@ Window {
                         required property string tabTitle
 
                         width: Math.min(200, Math.max(120, root.width / tabModel.count - 8))
-                        height: 28
+                        height: Math.max(28, Math.round(28 * Colors.textScale))
                         anchors.verticalCenter: parent.verticalCenter
                         radius: 4
                         color: index === stack.currentIndex ? Colors.window
@@ -610,13 +608,13 @@ Window {
                             anchors.verticalCenter: parent.verticalCenter
                             text: tabTitle || Platform.baseName(tabPath) || "/"
                             color: index === stack.currentIndex ? Colors.text : Colors.textDim
-                            font.pixelSize: 12
+                            font.pixelSize: Colors.sp(12)
                             elide: Text.ElideRight
                         }
 
-                        Text {
-                            textFormat: Text.PlainText
+                        Glyph {
                             id: closeButton
+                            objectName: "tabCloseButton"
                             // Above tabMouse, which fills the tab and is
                             // declared later — otherwise it takes the click
                             // and the x only switches to its tab.
@@ -625,9 +623,8 @@ Window {
                             anchors.right: parent.right
                             anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "×"
-                            color: closeMouse.containsMouse ? Colors.text : Colors.textDim
-                            font.pixelSize: 14
+                            name: "close"
+                            tint: closeMouse.containsMouse ? Colors.text : Colors.textDim
 
                             MouseArea {
                                 id: closeMouse
@@ -798,7 +795,7 @@ Window {
                     Layout.maximumWidth: 420
                     Layout.preferredHeight: 30
                     color: Colors.text
-                    font.pixelSize: 13
+                    font.pixelSize: Colors.sp(13)
                     placeholderText: qsTr("Server address")
                     selectByMouse: true
                     onAccepted: root.connectToServer()
@@ -813,7 +810,7 @@ Window {
                 ToolbarButton {
                     id: protocolsButton
 
-                    symbol: "ⓘ"
+                    glyph: "toolbar-info"
                     tip: "Available protocols"
                     onTriggered: protocolsPopover.opened ? protocolsPopover.close()
                                                         : protocolsPopover.open()
@@ -836,7 +833,7 @@ Window {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: qsTr("Server Addresses")
                                 color: Colors.text
-                                font.pixelSize: 14
+                                font.pixelSize: Colors.sp(14)
                                 font.bold: true
                             }
 
@@ -845,7 +842,7 @@ Window {
                                 width: 320
                                 text: qsTr("Server addresses are made up of a protocol prefix and an address. Examples:")
                                 color: Colors.textDim
-                                font.pixelSize: 12
+                                font.pixelSize: Colors.sp(12)
                                 wrapMode: Text.WordWrap
                             }
 
@@ -854,7 +851,7 @@ Window {
                                 width: 320
                                 text: "smb://gnome.org, ssh://192.168.0.1, ftp://[2001:db8::1]"
                                 color: Colors.text
-                                font.pixelSize: 12
+                                font.pixelSize: Colors.sp(12)
                                 wrapMode: Text.WrapAnywhere
                             }
 
@@ -867,14 +864,14 @@ Window {
                                     textFormat: Text.PlainText
                                     text: qsTr("Available Protocols")
                                     color: Colors.text
-                                    font.pixelSize: 12
+                                    font.pixelSize: Colors.sp(12)
                                     font.bold: true
                                 }
                                 Text {
                                     textFormat: Text.PlainText
                                     text: qsTr("Prefix")
                                     color: Colors.text
-                                    font.pixelSize: 12
+                                    font.pixelSize: Colors.sp(12)
                                     font.bold: true
                                 }
 
@@ -885,7 +882,7 @@ Window {
                                         textFormat: Text.PlainText
                                         text: modelData.text
                                         color: modelData.dim ? Colors.textDim : Colors.text
-                                        font.pixelSize: 12
+                                        font.pixelSize: Colors.sp(12)
                                     }
                                 }
                             }
@@ -899,7 +896,7 @@ Window {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 24
+            Layout.preferredHeight: Math.max(24, Math.round(24 * Colors.textScale))
             color: Colors.chrome
 
             Rectangle {
@@ -926,7 +923,7 @@ Window {
                 color: !FileOperations.busy
                        && (FileOperations.lastError !== "" || root.flashText !== "")
                        ? Colors.error : Colors.textDim
-                font.pixelSize: 11
+                font.pixelSize: Colors.sp(11)
             }
 
             Row {
@@ -950,7 +947,7 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Cancel")
                     color: cancelMouse.containsMouse ? Colors.text : Colors.accent
-                    font.pixelSize: 11
+                    font.pixelSize: Colors.sp(11)
 
                     MouseArea {
                         id: cancelMouse
@@ -1207,10 +1204,17 @@ Window {
     function paste() {
         if (!currentTab || !viewWritable)
             return;
-        // Only a cut is used up by its paste; copied files stay on the
-        // clipboard to be pasted again, as in Nautilus.
-        const cut = Clipboard.isCut();
-        startTransfer(Clipboard.paths(), currentTab.path, cut, cut);
+        const paths = Clipboard.paths();
+        if (paths.length > 0) {
+            // Only a cut is used up by its paste; copied files stay on the
+            // clipboard to be pasted again, as in Nautilus.
+            const cut = Clipboard.isCut();
+            startTransfer(paths, currentTab.path, cut, cut);
+            return;
+        }
+        // Raw pixels (Copy image in a browser or screenshot): save a unique PNG.
+        if (Clipboard.hasImage && Platform.isLocal(currentTab.path))
+            Clipboard.savePastedImage(currentTab.path, qsTr("image"));
     }
 
     // One flow for everything that lands files somewhere: paste and drops
@@ -1509,46 +1513,46 @@ Window {
 
     // ---- main menu (the hamburger) ----------------------------------------
 
-    Menu {
+    OmMenu {
         id: mainMenu
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("New Window")
             onTriggered: App.openWindow(root.currentTab ? root.currentTab.path : Platform.homePath())
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("New Tab")
             onTriggered: root.addTab(root.currentTab ? root.currentTab.path : Platform.homePath())
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Undo")
             enabled: FileOperations.canUndo
             onTriggered: FileOperations.undo()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Redo")
             enabled: FileOperations.canRedo
             onTriggered: FileOperations.redo()
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Preferences")
             onTriggered: preferencesDialog.open()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Keyboard Shortcuts")
             onTriggered: shortcutsDialog.open()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("About Files")
             onTriggered: aboutDialog.open()
         }
@@ -1579,7 +1583,7 @@ Window {
     // Nautilus's view-options popover (the ▾ next to the view toggle): icon
     // size, the sort orders, hidden files. Sort state lives on the tab, so
     // this menu and the list view's column headers can never disagree.
-    Menu {
+    OmMenu {
         id: viewOptionsMenu
 
         // Sampled when the menu opens rather than bound: triggering a
@@ -1621,18 +1625,18 @@ Window {
                     Layout.fillWidth: true
                     text: qsTr("Icon Size")
                     color: Colors.text
-                    font.pixelSize: 13
+                    font.pixelSize: Colors.sp(13)
                 }
 
                 ToolbarButton {
-                    symbol: "−"
+                    glyph: "toolbar-minus"
                     tip: "Zoom out (Ctrl+-)"
                     enabled: root.currentTab && root.currentTab.zoom > root.currentTab.minimumZoom
                     onTriggered: root.currentTab.zoomOut()
                 }
 
                 ToolbarButton {
-                    symbol: "+"
+                    glyph: "toolbar-plus"
                     tip: "Zoom in (Ctrl++)"
                     enabled: root.currentTab && root.currentTab.zoom < root.currentTab.maximumZoom
                     onTriggered: root.currentTab.zoomIn()
@@ -1640,67 +1644,67 @@ Window {
             }
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem { text: qsTr("Sort"); enabled: false }
+        OmMenuItem { text: qsTr("Sort"); enabled: false }
 
-        MenuItem {
+        OmMenuItem {
             id: sortAZ
             text: qsTr("A-Z")
             checkable: true
             onTriggered: viewOptionsMenu.setSort(FileSortFilterModel.ByName, false)
         }
 
-        MenuItem {
+        OmMenuItem {
             id: sortZA
             text: qsTr("Z-A")
             checkable: true
             onTriggered: viewOptionsMenu.setSort(FileSortFilterModel.ByName, true)
         }
 
-        MenuItem {
+        OmMenuItem {
             id: sortNewest
             text: qsTr("Last Modified")
             checkable: true
             onTriggered: viewOptionsMenu.setSort(FileSortFilterModel.ByModified, true)
         }
 
-        MenuItem {
+        OmMenuItem {
             id: sortOldest
             text: qsTr("First Modified")
             checkable: true
             onTriggered: viewOptionsMenu.setSort(FileSortFilterModel.ByModified, false)
         }
 
-        MenuItem {
+        OmMenuItem {
             id: sortLargest
             text: qsTr("Size")
             checkable: true
             onTriggered: viewOptionsMenu.setSort(FileSortFilterModel.BySize, true)
         }
 
-        MenuItem {
+        OmMenuItem {
             id: sortByType
             text: qsTr("Type")
             checkable: true
             onTriggered: viewOptionsMenu.setSort(FileSortFilterModel.ByType, false)
         }
 
-        MenuSeparator {
+        OmMenuSeparator {
             visible: root.viewMode === "list"
             height: visible ? implicitHeight : 0
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Visible Columns…")
             visible: root.viewMode === "list"
             height: visible ? implicitHeight : 0
             onTriggered: visibleColumnsDialog.open()
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             id: hiddenToggle
             text: qsTr("Show Hidden Files")
             checkable: true
@@ -1710,7 +1714,7 @@ Window {
             }
         }
 
-        MenuItem {
+        OmMenuItem {
             id: sidebarToggle
             text: qsTr("Show Sidebar")
             checkable: true
@@ -1722,7 +1726,7 @@ Window {
 
     // The pill's kebab: Nautilus 50's current-folder menu. Folder-scoped —
     // never about the selection, whatever is selected.
-    Menu {
+    OmMenu {
         id: pathBarMenu
 
         property var templateFiles: []
@@ -1743,13 +1747,13 @@ Window {
             }
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("New Folder…")
             enabled: root.currentTab !== null && root.viewWritable
             onTriggered: root.newFolder()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Open With…")
             enabled: root.currentTab !== null
             onTriggered: {
@@ -1758,44 +1762,46 @@ Window {
             }
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Reload")
             enabled: root.currentTab !== null
             onTriggered: root.currentTab.reload()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Copy Location")
             enabled: root.currentTab !== null
             onTriggered: Clipboard.copyText(root.currentTab.path)
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Paste")
-            enabled: Clipboard.hasFiles && root.currentTab !== null && root.viewWritable
+            enabled: root.currentTab !== null && root.viewWritable
+                     && (Clipboard.hasFiles
+                         || (Clipboard.hasImage && Platform.isLocal(root.currentTab.path)))
             onTriggered: root.paste()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Paste as Link")
             enabled: Clipboard.hasFiles && root.currentTab !== null
                      && root.currentTab.batchRenamable && Platform.isLocal(root.currentTab.path)
             onTriggered: FileOperations.createLink(Clipboard.paths(), root.currentTab.path)
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Select All")
             enabled: root.currentTab !== null
             onTriggered: root.currentTab.selectAll()
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Properties")
             enabled: root.currentTab !== null
             onTriggered: propertiesDialog.show([root.currentTab.path])
@@ -1804,13 +1810,13 @@ Window {
 
     // Its New Document submenu — same template list and transfer flow as the
     // context menu's, but owned here: a Menu has one parent at a time.
-    Menu {
+    OmMenu {
         id: pathBarNewDocumentMenu
         title: qsTr("New Document")
 
         Instantiator {
             model: pathBarMenu.templateFiles
-            MenuItem {
+            OmMenuItem {
                 required property var modelData
                 text: modelData.name
                 onTriggered: root.startTransfer([modelData.path],
@@ -1823,7 +1829,7 @@ Window {
 
     // ---- context menu -----------------------------------------------------
 
-    Menu {
+    OmMenu {
         id: contextMenu
         objectName: "contextMenu"
 
@@ -1901,7 +1907,7 @@ Window {
             }
         }
 
-        MenuItem {
+        OmMenuItem {
             text: "Open"
             enabled: root.currentTab && root.currentTab.selectionCount > 0
             onTriggered: root.currentTab.activate(root.currentTab.currentIndex)
@@ -1911,14 +1917,14 @@ Window {
         // type, then the full chooser. A static submenu rather than an
         // inserted/removed one: it stays put, greyed out when the selection
         // is not one file.
-        Menu {
+        OmMenu {
             id: openWithMenu
             title: qsTr("Open With")
             enabled: contextMenu.openWithPath !== ""
 
             Instantiator {
                 model: contextMenu.openWithApps
-                delegate: MenuItem {
+                delegate: OmMenuItem {
                     required property var modelData
                     text: modelData.name
                     icon.source: modelData.iconSource
@@ -1929,12 +1935,12 @@ Window {
                 onObjectRemoved: (index, object) => openWithMenu.removeItem(object)
             }
 
-            MenuSeparator {
+            OmMenuSeparator {
                 visible: contextMenu.openWithApps.length > 0
                 height: visible ? implicitHeight : 0
             }
 
-            MenuItem {
+            OmMenuItem {
                 text: qsTr("Other Application…")
                 onTriggered: {
                     propertiesDialog.show([contextMenu.openWithPath]);
@@ -1943,15 +1949,15 @@ Window {
             }
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Preview")
             enabled: root.currentTab && root.currentTab.selectionCount === 1
             onTriggered: root.currentTab.preview(false)
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: "Open in Terminal"
             // A terminal needs a working directory; the sampled terminalDir
             // is empty when there is nowhere local to land (trash://, an
@@ -1960,7 +1966,7 @@ Window {
             onTriggered: Platform.openTerminal(contextMenu.terminalDir)
         }
 
-        MenuItem {
+        OmMenuItem {
             text: "Open in New Tab"
             enabled: root.currentTab && root.currentTab.selectionCount === 1
             onTriggered: {
@@ -1970,13 +1976,13 @@ Window {
             }
         }
 
-        MenuItem {
+        OmMenuItem {
             text: contextMenu.folderBookmarked ? qsTr("Remove Bookmark") : qsTr("Bookmark This Folder")
             enabled: root.folderBookmarkable
             onTriggered: root.toggleBookmark()
         }
 
-        MenuItem {
+        OmMenuItem {
             // Nautilus's star toggle: Star when anything in the selection is
             // unstarred, Unstar only when the whole selection is starred.
             text: contextMenu.selectionStarred ? qsTr("Unstar") : qsTr("Star")
@@ -1994,21 +2000,21 @@ Window {
             }
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Cut")
             enabled: root.currentTab && root.currentTab.selectionCount > 0
             onTriggered: Clipboard.cutFiles(root.selection())
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Copy")
             enabled: root.currentTab && root.currentTab.selectionCount > 0
             onTriggered: Clipboard.copyFiles(root.selection())
         }
 
-        MenuItem {
+        OmMenuItem {
             // The selection's paths as plain text, one per line — the
             // per-file twin of the path bar's Copy Location.
             text: qsTr("Copy Path")
@@ -2016,25 +2022,27 @@ Window {
             onTriggered: Clipboard.copyText(root.selection().join("\n"))
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Paste")
-            enabled: Clipboard.hasFiles && root.viewWritable
+            enabled: root.currentTab !== null && root.viewWritable
+                     && (Clipboard.hasFiles
+                         || (Clipboard.hasImage && Platform.isLocal(root.currentTab.path)))
             onTriggered: root.paste()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Move to…")
             enabled: root.currentTab && root.currentTab.selectionCount > 0
             onTriggered: root.transferSelectedTo(true)
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Copy to…")
             enabled: root.currentTab && root.currentTab.selectionCount > 0
             onTriggered: root.transferSelectedTo(false)
         }
 
-        MenuItem {
+        OmMenuItem {
             // Nautilus's optional Create Link action — hidden until the
             // preference turns it on.
             text: qsTr("Create Link")
@@ -2045,15 +2053,15 @@ Window {
             onTriggered: FileOperations.createLink(root.selection(), root.currentTab.path)
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("New Folder")
             enabled: root.viewWritable
             onTriggered: root.newFolder()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Rename…")
             // One item renames inline; several open batch rename, which
             // needs a real directory under it. Recent rows are pointers —
@@ -2064,28 +2072,28 @@ Window {
             onTriggered: root.renameSelected()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Compress…")
             enabled: root.currentTab && root.currentTab.selectionCount > 0
                      && root.currentTab.batchRenamable && Platform.isLocal(root.currentTab.path)
             onTriggered: root.compressSelected()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Extract Here")
             visible: contextMenu.selectionExtractable
             height: visible ? implicitHeight : 0
             onTriggered: root.extractSelected()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Extract to…")
             visible: contextMenu.selectionExtractable
             height: visible ? implicitHeight : 0
             onTriggered: root.extractSelectedTo()
         }
 
-        MenuItem {
+        OmMenuItem {
             // Nautilus's label for dropping a server from the known list.
             // Only for remembered servers — a discovered or mounted row has
             // nothing here to forget.
@@ -2096,7 +2104,7 @@ Window {
             onTriggered: ServerStore.remove(contextMenu.actionPaths)
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Restore from Trash")
             visible: root.viewingTrash
             height: visible ? implicitHeight : 0
@@ -2104,7 +2112,7 @@ Window {
             onTriggered: root.restoreSelected()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Empty Trash…")
             visible: root.viewingTrash
             height: visible ? implicitHeight : 0
@@ -2112,7 +2120,7 @@ Window {
             onTriggered: emptyTrashConfirm.open()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Move to Trash")
             visible: !root.viewingTrash
             height: visible ? implicitHeight : 0
@@ -2120,7 +2128,7 @@ Window {
             onTriggered: root.trashSelected()
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Delete Permanently…")
             // Nautilus hides this behind a preference — except in the trash,
             // where permanent delete is the only kind there is. Shift+Delete
@@ -2131,26 +2139,26 @@ Window {
             onTriggered: root.deleteSelected()
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Properties")
             onTriggered: root.showProperties()
         }
 
-        MenuSeparator {}
+        OmMenuSeparator {}
 
-        MenuItem {
+        OmMenuItem {
             text: root.currentTab && root.currentTab.showHidden ? "Hide Hidden Files" : "Show Hidden Files"
             onTriggered: root.currentTab.showHidden = !root.currentTab.showHidden
         }
 
-        MenuItem {
+        OmMenuItem {
             text: "Reload"
             onTriggered: root.currentTab.reload()
         }
 
-        MenuSeparator {
+        OmMenuSeparator {
             visible: contextMenu.selectionActions.length > 0
             height: visible ? implicitHeight : 0
         }
@@ -2161,7 +2169,7 @@ Window {
         // appends after the static entries above.
         Instantiator {
             model: contextMenu.selectionActions
-            delegate: MenuItem {
+            delegate: OmMenuItem {
                 required property var modelData
                 text: modelData.label
                 onTriggered: UserActions.run(modelData.id, contextMenu.actionPaths,
@@ -2178,13 +2186,13 @@ Window {
     // Declared outside contextMenu: the parent menu inserts and removes it
     // in onAboutToShow, because Nautilus hides the entry entirely when
     // there are no templates.
-    Menu {
+    OmMenu {
         id: newDocumentMenu
         title: qsTr("New Document")
 
         Instantiator {
             model: contextMenu.templateFiles
-            MenuItem {
+            OmMenuItem {
                 required property var modelData
                 text: modelData.name
                 onTriggered: root.startTransfer([modelData.path],
@@ -2332,7 +2340,7 @@ Window {
             anchors.centerIn: parent
             text: DragDrop.text
             color: Colors.text
-            font.pixelSize: 12
+            font.pixelSize: Colors.sp(12)
         }
     }
 }

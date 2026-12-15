@@ -186,6 +186,13 @@ omanta_test(tst_picker
     ${CMAKE_SOURCE_DIR}/src/PickerFilter.cpp
 )
 
+omanta_test(tst_clipboardimage
+    ${CMAKE_SOURCE_DIR}/src/Clipboard.cpp
+    ${CMAKE_SOURCE_DIR}/src/Location.cpp
+)
+set_tests_properties(tst_clipboardimage PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # No suite sees the machine's own tailnet: its machines would come and go in
 # the sidebar and the Network view under test. tst_servers and tst_places
 # point this at a stand-in themselves.

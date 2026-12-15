@@ -27,13 +27,16 @@ Item {
         accessed:    { label: qsTr("Accessed"),    sortKey: FileSortFilterModel.ByAccessed,    width: 150 }
     })
 
+    readonly property int headerHeight: Math.round(28 * Colors.textScale)
+    function columnWidth(id) { return Math.round(columnMeta[id].width * Colors.textScale); }
+
     // The live column set — follows the Settings notify, so a change in the
     // Visible Columns dialog (or a hand edit of the settings file) lands here
     // without a reload.
     readonly property var listColumns: Settings.listVisibleColumns
 
     // Name takes what the other columns leave, but never less than this.
-    readonly property real minNameWidth: 200
+    readonly property real minNameWidth: Math.round(200 * Colors.textScale)
 
     // The columns that fit: Name, then the chosen ones in order until the
     // next would squeeze Name below its minimum. A narrow window (or the
@@ -45,10 +48,11 @@ Item {
         for (const id of listColumns) {
             if (id === "name")
                 continue;
-            if (columnMeta[id].width > room)
+            const colW = columnWidth(id);
+            if (colW > room)
                 break;
             shown.push(id);
-            room -= columnMeta[id].width;
+            room -= colW;
         }
         return shown;
     }
@@ -57,7 +61,7 @@ Item {
         let total = 0;
         for (const id of shownColumns)
             if (id !== "name")
-                total += columnMeta[id].width;
+                total += columnWidth(id);
         return total;
     }
 
@@ -98,7 +102,7 @@ Item {
         // Header
         Rectangle {
             width: parent.width
-            height: 28
+            height: root.headerHeight
             color: Colors.chrome
 
             Row {
@@ -115,7 +119,7 @@ Item {
                         readonly property var meta: root.columnMeta[modelData]
 
                         height: parent.height
-                        width: meta.width > 0 ? meta.width
+                        width: meta.width > 0 ? root.columnWidth(modelData)
                                               : Math.max(0, root.width - 20 - root.fixedWidth)
 
                         Row {
@@ -126,7 +130,7 @@ Item {
                                 textFormat: Text.PlainText
                                 text: meta.label
                                 color: root.tab.sortKey === meta.sortKey ? Colors.text : Colors.textDim
-                                font.pixelSize: 12
+                                font.pixelSize: Colors.sp(12)
                                 elide: Text.ElideRight
                             }
 
@@ -135,7 +139,7 @@ Item {
                                 visible: root.tab.sortKey === meta.sortKey
                                 text: root.tab.sortDescending ? "▾" : "▴"
                                 color: Colors.accent
-                                font.pixelSize: 10
+                                font.pixelSize: Colors.sp(10)
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
@@ -158,7 +162,7 @@ Item {
 
         Item {
             width: parent.width
-            height: parent.height - 28
+            height: parent.height - root.headerHeight
 
             // Empty space accepts drops into the folder being viewed. Behind
             // the list, so folder rows' own DropAreas win where they overlap.
@@ -267,7 +271,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: row.expanded ? "▾" : "▸"
                                     color: row.expanded ? Colors.accent : Colors.textDim
-                                    font.pixelSize: 10
+                                    font.pixelSize: Colors.sp(10)
                                 }
                             }
 
@@ -308,7 +312,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.displayName
                                 color: root.tab.isSelected(row.name) ? Colors.selectionText : Colors.text
-                                font.pixelSize: 13
+                                font.pixelSize: Colors.sp(13)
                                 elide: Text.ElideRight
                                 width: Math.max(0, Math.min(implicitWidth,
                                                 nameCell.width - root.iconSize - 8
@@ -324,12 +328,12 @@ Item {
                             textFormat: Text.PlainText
                             required property string modelData
 
-                            width: root.columnMeta[modelData].width
+                            width: root.columnWidth(modelData)
                             height: parent.height
                             verticalAlignment: Text.AlignVCenter
                             text: root.cellText(modelData, row)
                             color: Colors.textDim
-                            font.pixelSize: 12
+                            font.pixelSize: Colors.sp(12)
                             elide: Text.ElideRight
                         }
                     }

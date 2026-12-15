@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(omanta VERSION 0.1.38 LANGUAGES CXX)
+project(omanta VERSION 0.1.39 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -117,6 +117,11 @@ set(OMANTA_QML_FILES
     qml/CredentialDialog.qml
     qml/PropertiesDialog.qml
     qml/Colors.qml
+    qml/Glyph.qml
+    qml/OmMenu.qml
+    qml/OmMenuItem.qml
+    qml/OmMenuSeparator.qml
+    qml/OmToolTip.qml
 )
 
 qt_add_executable(omanta src/main.cpp ${OMANTA_SOURCES})

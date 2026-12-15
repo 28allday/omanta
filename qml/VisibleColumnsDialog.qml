@@ -99,12 +99,12 @@ Dialog {
                             Layout.fillWidth: true
                             text: root.columnLabels[row.columnId] ?? row.columnId
                             color: row.locked ? Colors.textDim : Colors.text
-                            font.pixelSize: 13
+                            font.pixelSize: Colors.sp(13)
                             elide: Text.ElideRight
                         }
 
                         ToolbarButton {
-                            symbol: "↑"
+                            glyph: "toolbar-up"
                             tip: qsTr("Move up")
                             enabled: !row.locked && row.index > 1
                             onTriggered: {
@@ -114,7 +114,7 @@ Dialog {
                         }
 
                         ToolbarButton {
-                            symbol: "↓"
+                            glyph: "toolbar-down"
                             tip: qsTr("Move down")
                             enabled: !row.locked && row.index >= 1
                                      && row.index < rows.count - 1

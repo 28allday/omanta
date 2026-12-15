@@ -44,7 +44,7 @@ Dialog {
         text: root.title
         textFormat: Text.PlainText
         color: Colors.text
-        font.pixelSize: 16
+        font.pixelSize: Colors.sp(16)
         font.bold: true
         leftPadding: root.leftPadding
         rightPadding: root.rightPadding
@@ -76,6 +76,7 @@ Dialog {
         captionSecond.currentIndex = captionIndex(captions[1]);
         captionThird.currentIndex = captionIndex(captions[2]);
         opacitySlider.value = Settings.backgroundOpacity;
+        systemIconsSwitch.checked = Settings.useSystemIcons;
         holdSlider.value = Settings.bookmarkHoldSeconds;
         // Reassigning rebuilds the rows, which read their state as they are made.
         customActions = UserActions.installedActions();
@@ -133,7 +134,7 @@ Dialog {
         property string label: ""
 
         width: parent.width
-        height: 52
+        height: Math.max(52, Math.round(52 * Colors.textScale))
         radius: Colors.radius
         // The view tone on the chrome dialog, same as the location pill —
         // chrome-on-chrome made the cards invisible.
@@ -153,7 +154,7 @@ Dialog {
                 Layout.fillWidth: true
                 text: label
                 color: Colors.text
-                font.pixelSize: 13
+                font.pixelSize: Colors.sp(13)
                 elide: Text.ElideRight
             }
         }
@@ -163,8 +164,8 @@ Dialog {
         Layout.minimumWidth: root.controlWidth
         Layout.preferredWidth: root.controlWidth
         Layout.maximumWidth: root.controlWidth
-        implicitHeight: 32
-        font.pixelSize: 13
+        implicitHeight: Math.max(32, Math.round(32 * Colors.textScale))
+        font.pixelSize: Colors.sp(13)
     }
 
     component PrefSwitch: Switch {
@@ -206,7 +207,7 @@ Dialog {
         width: parent.width
         textFormat: Text.PlainText
         color: Colors.text
-        font.pixelSize: 14
+        font.pixelSize: Colors.sp(14)
         font.bold: true
         topPadding: 16
     }
@@ -215,7 +216,7 @@ Dialog {
         width: parent.width
         textFormat: Text.PlainText
         color: Colors.textDim
-        font.pixelSize: 12
+        font.pixelSize: Colors.sp(12)
         wrapMode: Text.WordWrap
         bottomPadding: 4
     }
@@ -454,7 +455,7 @@ Dialog {
                         id: dateSimple
                         width: parent.width
                         text: qsTr("Simple")
-                        font.pixelSize: 13
+                        font.pixelSize: Colors.sp(13)
                         leftPadding: 14
                         rightPadding: 14
                         topPadding: 10
@@ -468,7 +469,7 @@ Dialog {
                             y: parent.height - height - 4
                             text: qsTr("Examples: “Today, 12:33”, “3 days ago”")
                             color: Colors.textDim
-                            font.pixelSize: 11
+                            font.pixelSize: Colors.sp(11)
                         }
                     }
 
@@ -476,7 +477,7 @@ Dialog {
                         id: dateDetailed
                         width: parent.width
                         text: qsTr("Detailed")
-                        font.pixelSize: 13
+                        font.pixelSize: Colors.sp(13)
                         leftPadding: 14
                         rightPadding: 14
                         topPadding: 10
@@ -490,7 +491,7 @@ Dialog {
                             y: parent.height - height - 4
                             text: qsTr("Examples: “08/08/2026 12:33”, “05/08/2026 12:33”")
                             color: Colors.textDim
-                            font.pixelSize: 11
+                            font.pixelSize: Colors.sp(11)
                         }
                     }
                 }
@@ -515,7 +516,7 @@ Dialog {
                         Layout.fillWidth: true
                         text: qsTr("%1 seconds").arg(holdSlider.value.toFixed(1))
                         color: Colors.text
-                        font.pixelSize: 12
+                        font.pixelSize: Colors.sp(12)
                         horizontalAlignment: Text.AlignRight
                     }
 
@@ -534,13 +535,13 @@ Dialog {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { textFormat: Text.PlainText; text: "0.5 s"; color: Colors.textDim; font.pixelSize: 10 }
+                        Text { textFormat: Text.PlainText; text: "0.5 s"; color: Colors.textDim; font.pixelSize: Colors.sp(10) }
                         Item { Layout.fillWidth: true }
-                        Text { textFormat: Text.PlainText; text: "1.0 s"; color: Colors.textDim; font.pixelSize: 10 }
+                        Text { textFormat: Text.PlainText; text: "1.0 s"; color: Colors.textDim; font.pixelSize: Colors.sp(10) }
                         Item { Layout.fillWidth: true }
-                        Text { textFormat: Text.PlainText; text: "1.5 s"; color: Colors.textDim; font.pixelSize: 10 }
+                        Text { textFormat: Text.PlainText; text: "1.5 s"; color: Colors.textDim; font.pixelSize: Colors.sp(10) }
                         Item { Layout.fillWidth: true }
-                        Text { textFormat: Text.PlainText; text: "2.0 s"; color: Colors.textDim; font.pixelSize: 10 }
+                        Text { textFormat: Text.PlainText; text: "2.0 s"; color: Colors.textDim; font.pixelSize: Colors.sp(10) }
                     }
                 }
             }
@@ -564,7 +565,7 @@ Dialog {
                         Layout.fillWidth: true
                         text: Math.round(opacitySlider.value * 100) + "%"
                         color: Colors.text
-                        font.pixelSize: 12
+                        font.pixelSize: Colors.sp(12)
                         horizontalAlignment: Text.AlignRight
                     }
 
@@ -582,10 +583,18 @@ Dialog {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { textFormat: Text.PlainText; text: qsTr("More transparent"); color: Colors.textDim; font.pixelSize: 10 }
+                        Text { textFormat: Text.PlainText; text: qsTr("More transparent"); color: Colors.textDim; font.pixelSize: Colors.sp(10) }
                         Item { Layout.fillWidth: true }
-                        Text { textFormat: Text.PlainText; text: qsTr("More opaque"); color: Colors.textDim; font.pixelSize: 10 }
+                        Text { textFormat: Text.PlainText; text: qsTr("More opaque"); color: Colors.textDim; font.pixelSize: Colors.sp(10) }
                     }
+                }
+            }
+
+            PrefRow {
+                label: qsTr("Use System Icon Theme")
+                PrefSwitch {
+                    id: systemIconsSwitch
+                    onToggled: Settings.useSystemIcons = checked
                 }
             }
 

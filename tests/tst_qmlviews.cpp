@@ -1740,7 +1740,7 @@ static QList<QQuickItem *> tabDelegates(QQuickItem *item)
 {
     QList<QQuickItem *> found;
     if (item->property("tabPath").isValid()
-        && findItem(item, "text", QStringLiteral("\u00d7")))
+        && findItem(item, "objectName", QStringLiteral("tabCloseButton")))
         found.append(item);
     for (QQuickItem *child : item->childItems())
         found += tabDelegates(child);
@@ -1868,7 +1868,7 @@ void TestQmlViews::tabCloseButtonClosesTab()
     // before then can land on the other tab.
     QTRY_VERIFY(tabs.at(0)->x() < tabs.at(1)->x());
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                      centreOf(findItem(tabs.at(0), "text", QStringLiteral("×"))));
+                      centreOf(findItem(tabs.at(0), "objectName", QStringLiteral("tabCloseButton"))));
     QTRY_COMPARE(window->property("tabCount").toInt(), 1);
     QVERIFY(window->property("currentTab").value<QObject *>() != first);
 
@@ -1896,7 +1896,7 @@ static QStringList tabStripLabels(QQuickItem *root)
     QList<QQuickItem *> strip;
     std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
         if (item->property("tabPath").isValid()
-            && findItem(item, "text", QStringLiteral("×")))
+            && findItem(item, "objectName", QStringLiteral("tabCloseButton")))
             strip.append(item);
         for (QQuickItem *child : item->childItems())
             walk(child);

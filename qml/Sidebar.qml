@@ -166,7 +166,8 @@ Rectangle {
             required property string section
 
             width: list.width
-            height: section === "Places" ? 4 : section === "Tailnet" ? 37 : 15
+            height: section === "Places" ? 4
+                  : section === "Tailnet" ? Math.round(22 + Colors.sp(11) * 1.4) : 15
 
             Rectangle {
                 visible: parent.section !== "Places"
@@ -185,7 +186,7 @@ Rectangle {
                 text: qsTr("Tailnet")
                 textFormat: Text.PlainText
                 color: Colors.textDim
-                font.pixelSize: 11
+                font.pixelSize: Colors.sp(11)
             }
         }
 
@@ -234,7 +235,7 @@ Rectangle {
             // own x, so the 6px inset on each side lives on the view instead.
             width: list.width
             visible: !(root.picker && location === "trash:///")
-            height: visible ? 30 : 0
+            height: visible ? Colors.rowHeight : 0
             // Only the bookmarks are live while reordering.
             opacity: root.reorderMode && !bookmark ? 0.4 : 1
 
@@ -372,21 +373,19 @@ Rectangle {
                     text: row.name
                     color: row.current ? Colors.selectionText
                          : row.mountable || row.placeholder ? Colors.textDim : Colors.text
-                    font.pixelSize: 13
+                    font.pixelSize: Colors.sp(13)
                     elide: Text.ElideRight
                 }
 
-                Text {
-                    textFormat: Text.PlainText
+                Glyph {
                     id: ejectButton
 
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     visible: row.ejectable
-                    text: "⏏"
-                    color: ejectMouse.containsMouse ? Colors.accent : Colors.textDim
-                    font.pixelSize: 12
+                    name: "eject"
+                    tint: ejectMouse.containsMouse ? Colors.accent : Colors.textDim
 
                     MouseArea {
                         id: ejectMouse
@@ -554,7 +553,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Operations complete")
                     color: Colors.textDim
-                    font.pixelSize: 12
+                    font.pixelSize: Colors.sp(12)
                 }
             }
 
@@ -578,7 +577,7 @@ Rectangle {
                         width: parent.width - 22
                         text: modelData.shortStatus
                         color: modelData.state === "running" ? Colors.text : Colors.textDim
-                        font.pixelSize: 12
+                        font.pixelSize: Colors.sp(12)
                         elide: Text.ElideMiddle
                     }
                 }
@@ -593,9 +592,10 @@ Rectangle {
             onClicked: opsPopover.visible ? opsPopover.close() : opsPopover.open()
         }
 
-        ToolTip.visible: opsMouse.containsMouse && !opsPopover.visible
-        ToolTip.text: qsTr("File operations")
-        ToolTip.delay: 600
+        OmToolTip {
+            visible: opsMouse.containsMouse && !opsPopover.visible
+            text: qsTr("File operations")
+        }
 
         // The detail popover, above the indicator: per-operation rows with a
         // progress bar, the current file with byte/rate details and the time
@@ -629,7 +629,7 @@ Rectangle {
                     visible: FileOperations.operations.length === 0
                     text: qsTr("All operations complete")
                     color: Colors.textDim
-                    font.pixelSize: 12
+                    font.pixelSize: Colors.sp(12)
                 }
 
                 Repeater {
@@ -652,18 +652,16 @@ Rectangle {
                                       ? modelData.label + qsTr(" — waiting")
                                       : modelData.label
                                 color: Colors.text
-                                font.pixelSize: 12
+                                font.pixelSize: Colors.sp(12)
                                 elide: Text.ElideRight
                             }
 
                             // Per-operation cancel: interrupts the
                             // running one, drops a queued one.
-                            Text {
-                                textFormat: Text.PlainText
-                                text: "✕"
-                                color: cancelOneMouse.containsMouse
-                                       ? Colors.text : Colors.textDim
-                                font.pixelSize: 12
+                            Glyph {
+                                name: "close"
+                                tint: cancelOneMouse.containsMouse
+                                      ? Colors.text : Colors.textDim
 
                                 MouseArea {
                                     id: cancelOneMouse
@@ -699,7 +697,7 @@ Rectangle {
                             width: parent.width
                             text: modelData.detail || ""
                             color: Colors.textDim
-                            font.pixelSize: 11
+                            font.pixelSize: Colors.sp(11)
                             elide: Text.ElideMiddle
                         }
 
@@ -716,7 +714,7 @@ Rectangle {
                             width: parent.width
                             text: line
                             color: Colors.textDim
-                            font.pixelSize: 11
+                            font.pixelSize: Colors.sp(11)
                             elide: Text.ElideRight
                         }
                     }
@@ -726,33 +724,33 @@ Rectangle {
     }
 
     // One menu for every row; the click stamps which row it is about.
-    Menu {
+    OmMenu {
         id: rowMenu
 
         property string rowLocation: ""
         property string rowSection: ""
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Open in New Tab")
             enabled: rowMenu.rowLocation !== "" && rowMenu.rowLocation !== "network:///"
             onTriggered: root.openInNewTabRequested(rowMenu.rowLocation)
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Reorder Bookmarks")
             visible: rowMenu.rowSection === "Bookmarks"
             height: visible ? implicitHeight : 0
             onTriggered: root.reorderMode = true
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Remove Bookmark")
             visible: rowMenu.rowSection === "Bookmarks"
             height: visible ? implicitHeight : 0
             onTriggered: places.removeBookmark(rowMenu.rowLocation)
         }
 
-        MenuItem {
+        OmMenuItem {
             text: qsTr("Empty Trash…")
             visible: rowMenu.rowLocation === "trash:///"
             height: visible ? implicitHeight : 0

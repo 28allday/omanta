@@ -23,6 +23,7 @@ private Q_SLOTS:
     void fullFormatUsesAuthoredRoles();
     void modeKeyBeatsLuminance();
     void themeSwitchIsPickedUpLive();
+    void textScaleOverrideAndClamping();
 
 private:
     QString writeColors(const QString &content);
@@ -184,6 +185,41 @@ void TestTheme::missingAncestorsAreWatched()
     colors.close();
     QTRY_VERIFY_WITH_TIMEOUT(theme.hasThemeColors(), 5000);
     QCOMPARE(theme.accentColor(), QColor("#69c3ff"));
+}
+
+void TestTheme::textScaleOverrideAndClamping()
+{
+    qunsetenv("OMANTA_TEXT_SCALE");
+    {
+        SystemTheme theme;
+        QCOMPARE(theme.textScale(), 1.0);
+    }
+
+    qputenv("OMANTA_TEXT_SCALE", "1.5455");
+    {
+        SystemTheme theme;
+        QVERIFY(qFuzzyCompare(theme.textScale(), 1.5455));
+    }
+
+    qputenv("OMANTA_TEXT_SCALE", "5.0");
+    {
+        SystemTheme theme;
+        QCOMPARE(theme.textScale(), 3.0);
+    }
+
+    qputenv("OMANTA_TEXT_SCALE", "0.1");
+    {
+        SystemTheme theme;
+        QCOMPARE(theme.textScale(), 0.5);
+    }
+
+    qputenv("OMANTA_TEXT_SCALE", "-2");
+    {
+        SystemTheme theme;
+        QCOMPARE(theme.textScale(), 1.0);
+    }
+
+    qunsetenv("OMANTA_TEXT_SCALE");
 }
 
 QTEST_GUILESS_MAIN(TestTheme)

@@ -70,7 +70,8 @@ Omarchy theme.
   light/dark
 - Custom context-menu actions from simple TOML files — no extension API
   needed (Omarchy's transcode/LocalSend/Omarchy-Send menu items ship
-  included, plus Dropbox share links if you use Dropbox). An action can
+  included, plus Dropbox share links if you use Dropbox, and Set as Desktop
+  Background on a JPEG or PNG). An action can
   declare a setting that shows up in Preferences, and any action can be
   switched off there — see `examples/actions/` for one
 - Multi-window single instance, `org.freedesktop.FileManager1` — "open
@@ -92,8 +93,8 @@ Grab the package from the [latest release](https://github.com/28allday/omanta/re
 and install it:
 
 ```bash
-curl -LO https://github.com/28allday/omanta/releases/download/v0.1.38/omanta-0.1.38-1-x86_64.pkg.tar.zst
-sudo pacman -U omanta-0.1.38-1-x86_64.pkg.tar.zst
+curl -LO https://github.com/28allday/omanta/releases/download/v0.1.39/omanta-0.1.39-1-x86_64.pkg.tar.zst
+sudo pacman -U omanta-0.1.39-1-x86_64.pkg.tar.zst
 ```
 
 (The package is unsigned, so pacman won't install it straight from a URL —

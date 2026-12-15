@@ -47,7 +47,7 @@ Dialog {
             textFormat: Text.PlainText
             text: root.prompt
             color: Colors.text
-            font.pixelSize: 13
+            font.pixelSize: Colors.sp(13)
         }
 
         TextField {
